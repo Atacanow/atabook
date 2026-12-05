@@ -7,6 +7,24 @@
  * JSON döndüren uç noktalar $api = true tanımlar (giriş yoksa 401 döner).
  */
 
+// ---------- Güvenlik başlıkları ----------
+function csp_nonce(): string
+{
+    static $n = null;
+    return $n ??= base64_encode(random_bytes(16));
+}
+if (!headers_sent()) {
+    header('X-Content-Type-Options: nosniff');
+    header('X-Frame-Options: SAMEORIGIN');
+    header('Referrer-Policy: same-origin');
+    header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+    header("Content-Security-Policy: default-src 'self'; "
+        . "script-src 'self' 'nonce-" . csp_nonce() . "' https://cdn.jsdelivr.net; "
+        . "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; "
+        . "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com; "
+        . "img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'");
+}
+
 // ---------- Oturum ----------
 if (session_status() === PHP_SESSION_NONE) {
     session_name('atabook');
@@ -28,23 +46,35 @@ $dbname   = 'kutuphane_db';
 $username = 'root';
 $password = ''; // XAMPP'ta varsayılan olarak boştur
 
-define('GUNLUK_CEZA', 5);           // Günlük gecikme cezası (TL)
-define('VARSAYILAN_ODUNC_GUN', 14); // Varsayılan ödünç süresi (gün)
-define('MAKS_AKTIF_ODUNC', 3);      // Bir üyenin aynı anda alabileceği kitap sayısı
-define('UZATMA_GUN', 7);            // "Süre uzat" bir seferde kaç gün ekler
-define('MAKS_UZATMA', 2);           // Bir ödünç kaydı en fazla kaç kez uzatılabilir
-define('SAYFA_BOYUTU', 10);         // Liste başına kayıt
+define('SAYFA_BOYUTU', 10);   // Liste başına kayıt
+define('OTURUM_SURESI', 7200); // Hareketsiz kalan yönetici oturumu kaç saniye sonra kapansın (2 saat)
+define('SEMA_SURUM', 3);       // Veritabanı şeması sürümü (otomatik güncelleme için)
 
-// AtaBot için isteğe bağlı yerel yapay zekâ (Ollama). Boş bırakılırsa bot yalnızca
-// kendi kurallarıyla çalışır. Örnek: 'http://localhost:11434' ve 'llama3.2'
-define('BOT_LLM_URL', '');
-define('BOT_LLM_MODEL', 'llama3.2');
-
-define('SEMA_SURUM', 2); // Veritabanı şeması sürümü (otomatik güncelleme için)
-
-// Yerel ayar dosyası varsa (git'e eklenmez) yukarıdaki değişkenleri ezebilir.
+// Yerel ayar dosyası (git'e eklenmez): yukarıdaki değişkenleri ($password vb.) ve
+// BOT_LLM_URL / BOT_LLM_MODEL / HATA_AYIKLA sabitlerini ezebilir.
 if (is_file(__DIR__ . '/config.local.php')) {
     require __DIR__ . '/config.local.php';
+}
+// AtaBot için isteğe bağlı yerel yapay zekâ (Ollama). Boşsa bot yalnızca kendi kurallarıyla çalışır.
+defined('BOT_LLM_URL')   || define('BOT_LLM_URL', '');   // örn. 'http://localhost:11434'
+defined('BOT_LLM_MODEL') || define('BOT_LLM_MODEL', 'llama3.2');
+defined('HATA_AYIKLA')   || define('HATA_AYIKLA', false); // true: PHP hataları ekranda görünür (yalnızca geliştirme)
+ini_set('display_errors', HATA_AYIKLA ? '1' : '0');
+
+/**
+ * Panelden (Ayarlar sayfası) değiştirilebilen ayarlar.
+ * anahtar => [etiket, tür, varsayılan, min, max, açıklama]
+ */
+function ayar_tanimlari(): array
+{
+    return [
+        'kutuphane_adi'        => ['Kütüphane adı', 'metin', 'AtaBook Kütüphanesi', 1, 80, 'Fişlerde, giriş ekranında ve menüde görünür.'],
+        'varsayilan_odunc_gun' => ['Varsayılan ödünç süresi', 'sayi', 14, 1, 90, 'Ödünç verirken önerilen süre (gün).'],
+        'maks_aktif_odunc'     => ['Üye başına en fazla kitap', 'sayi', 3, 1, 20, 'Bir üyenin aynı anda elinde olabilecek kitap sayısı.'],
+        'gunluk_ceza'          => ['Günlük gecikme cezası (TL)', 'sayi', 5, 0, 1000, '0 yazarsanız ceza uygulanmaz.'],
+        'uzatma_gun'           => ['Süre uzatma (gün)', 'sayi', 7, 1, 60, '“Süre uzat” her seferinde kaç gün ekler.'],
+        'maks_uzatma'          => ['En fazla uzatma sayısı', 'sayi', 2, 0, 10, '0 yazarsanız süre uzatma kapanır.'],
+    ];
 }
 
 // ---------- Veritabanı ----------
@@ -80,6 +110,23 @@ function sema_guncelle(PDO $db): void
         UNIQUE KEY uq_kullanici (kullanici_adi)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci");
 
+    $db->exec("CREATE TABLE IF NOT EXISTS ayarlar (
+        anahtar VARCHAR(50)  NOT NULL PRIMARY KEY,
+        deger   VARCHAR(255) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci");
+
+    $db->exec("CREATE TABLE IF NOT EXISTS islem_gunlugu (
+        id         BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        zaman      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        yonetici_id INT UNSIGNED NULL,
+        yonetici   VARCHAR(100) NOT NULL DEFAULT '',
+        tur        VARCHAR(20)  NOT NULL,
+        islem      VARCHAR(255) NOT NULL,
+        ip         VARCHAR(45)  NULL,
+        KEY idx_zaman (zaman),
+        KEY idx_tur (tur, zaman)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci");
+
     $sutunlar = [
         ['kitaplar',        'kategori',      "VARCHAR(80) NULL AFTER yazar"],
         ['odunc_islemleri', 'uzatma_sayisi', "TINYINT UNSIGNED NOT NULL DEFAULT 0"],
@@ -101,6 +148,25 @@ try {
 } catch (Throwable $e) {
     error_log('AtaBook şema güncelleme hatası: ' . $e->getMessage());
 }
+
+// ---------- Ayarlar (veritabanı) ----------
+(function (PDO $db) {
+    $deger = [];
+    foreach (ayar_tanimlari() as $k => $t) $deger[$k] = $t[2];
+    try {
+        foreach ($db->query("SELECT anahtar, deger FROM ayarlar") as $r) {
+            if (isset(ayar_tanimlari()[$r['anahtar']])) $deger[$r['anahtar']] = $r['deger'];
+        }
+    } catch (Throwable $e) {
+        error_log('AtaBook ayar okuma hatası: ' . $e->getMessage());
+    }
+    define('KUTUPHANE_ADI', (string)$deger['kutuphane_adi']);
+    define('VARSAYILAN_ODUNC_GUN', (int)$deger['varsayilan_odunc_gun']);
+    define('MAKS_AKTIF_ODUNC', (int)$deger['maks_aktif_odunc']);
+    define('GUNLUK_CEZA', (int)$deger['gunluk_ceza']);
+    define('UZATMA_GUN', (int)$deger['uzatma_gun']);
+    define('MAKS_UZATMA', (int)$deger['maks_uzatma']);
+})($db);
 
 // ---------- Yardımcılar ----------
 function e($v): string
@@ -222,6 +288,16 @@ function aktif_yonetici(): ?array
     return $_SESSION['yonetici'] ?? null;
 }
 
+// Hareketsiz kalan oturumu kapat
+if (!empty($_SESSION['yonetici'])) {
+    if (time() - ($_SESSION['son_etkinlik'] ?? time()) > OTURUM_SURESI) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+        flash('warning', 'Uzun süre işlem yapılmadığı için oturumunuz kapatıldı. Lütfen tekrar giriş yapın.');
+    }
+    $_SESSION['son_etkinlik'] = time();
+}
+
 if (empty($herkese_acik) && !aktif_yonetici()) {
     if (!empty($api)) json_cevap(['hata' => 'Oturum süresi doldu, tekrar giriş yapın.'], 401);
     $hedef = basename($_SERVER['PHP_SELF']);
@@ -233,9 +309,10 @@ if (empty($herkese_acik) && !aktif_yonetici()) {
 }
 
 // ---------- Bildirimler (flash) ----------
-function flash(string $tur, string $mesaj): void
+function flash(string $tur, string $mesaj, ?array $link = null): void
 {
-    $_SESSION['flash'][] = ['tur' => $tur, 'mesaj' => $mesaj];
+    // $link: ['etiket' => 'Fişi yazdır', 'url' => 'fis.php?id=3']
+    $_SESSION['flash'][] = ['tur' => $tur, 'mesaj' => $mesaj, 'link' => $link];
 }
 
 function flash_al(): array
@@ -245,19 +322,35 @@ function flash_al(): array
     return $f;
 }
 
+// ---------- İşlem günlüğü ----------
+/**
+ * Önemli işlemleri kim/ne zaman/ne yaptı olarak kaydeder. Günlük yazılamasa bile asıl işlem bozulmaz.
+ * tur: odunc, iade, uzatma, ceza, kitap, uye, ayar, oturum, sistem
+ */
+function gunluk_yaz(PDO $db, string $tur, string $islem): void
+{
+    try {
+        $y = aktif_yonetici();
+        $db->prepare("INSERT INTO islem_gunlugu (yonetici_id, yonetici, tur, islem, ip) VALUES (?, ?, ?, ?, ?)")
+           ->execute([$y['id'] ?? null, $y['kullanici_adi'] ?? '-', $tur, mb_substr($islem, 0, 255), $_SERVER['REMOTE_ADDR'] ?? null]);
+    } catch (Throwable $e) {
+        error_log('AtaBook günlük hatası: ' . $e->getMessage());
+    }
+}
+
 // ---------- Transaction yardımcısı ----------
 /**
  * $fn içindeki tüm sorguları tek transaction'da çalıştırır.
  * RuntimeException => kullanıcıya gösterilecek iş kuralı hatası.
  * $fn string döndürürse başarı mesajı olarak o kullanılır.
  */
-function islem_yap(PDO $db, callable $fn, string $basari): bool
+function islem_yap(PDO $db, callable $fn, string $basari, ?callable $link = null): bool
 {
     try {
         $db->beginTransaction();
         $sonuc = $fn($db);
         $db->commit();
-        flash('success', is_string($sonuc) ? $sonuc : $basari);
+        flash('success', is_string($sonuc) ? $sonuc : $basari, $link ? $link() : null);
         return true;
     } catch (RuntimeException $e) {
         if ($db->inTransaction()) $db->rollBack();
@@ -271,9 +364,8 @@ function islem_yap(PDO $db, callable $fn, string $basari): bool
 }
 
 // ---------- Sayfalama ----------
-function sayfa_hesapla(int $toplam): array
+function sayfa_hesapla(int $toplam, int $limit = SAYFA_BOYUTU): array
 {
-    $limit = SAYFA_BOYUTU;
     $son   = max(1, (int)ceil($toplam / $limit));
     $sayfa = min(max(1, (int)($_GET['sayfa'] ?? 1)), $son);
     return [$sayfa, $limit, ($sayfa - 1) * $limit, $son];

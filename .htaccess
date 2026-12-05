@@ -1,0 +1,16 @@
+# AtaBook - Apache (XAMPP) güvenlik ayarları
+Options -Indexes
+
+# Veritabanı dosyaları, yerel ayarlar ve belgeler web'den indirilemesin
+<FilesMatch "(\.(sql|md|log|bak)$|^config\.local\.php$)">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Git klasörü web'den erişilemesin
+RedirectMatch 404 /\.git

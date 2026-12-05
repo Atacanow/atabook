@@ -2,6 +2,7 @@
 require 'db.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (aktif_yonetici()) gunluk_yaz($db, 'oturum', 'Çıkış yapıldı');
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
         $p = session_get_cookie_params();

@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hata) {
                ->execute([$kadi, $ad, password_hash($sifre, PASSWORD_DEFAULT)]);
             session_regenerate_id(true);
             $_SESSION['yonetici'] = ['id' => (int)$db->lastInsertId(), 'kullanici_adi' => $kadi, 'ad_soyad' => $ad];
+            gunluk_yaz($db, 'sistem', 'İlk yönetici hesabı oluşturuldu');
             flash('success', 'Hoş geldiniz! Yönetici hesabınız oluşturuldu.');
             yonlendir('index.php');
         }
@@ -55,8 +56,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hata) {
             session_regenerate_id(true);
             unset($_SESSION['giris_hata'], $_SESSION['giris_kilit']);
             $_SESSION['yonetici'] = ['id' => (int)$y['id'], 'kullanici_adi' => $y['kullanici_adi'], 'ad_soyad' => $y['ad_soyad']];
+            gunluk_yaz($db, 'oturum', 'Giriş yapıldı');
             yonlendir($hedef);
         }
+        gunluk_yaz($db, 'oturum', 'Hatalı giriş denemesi: ' . mb_substr($kadi, 0, 50));
         $_SESSION['giris_hata'] = ($_SESSION['giris_hata'] ?? 0) + 1;
         if ($_SESSION['giris_hata'] >= 5) {
             $_SESSION['giris_kilit'] = time() + 60;
@@ -73,8 +76,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hata) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= $kurulum ? 'Kurulum' : 'Giriş' ?> · AtaBook</title>
-    <script>try{var t=localStorage.getItem('atabook-tema');if(t)document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}</script>
+    <title><?= $kurulum ? 'Kurulum' : 'Giriş' ?> · <?= e(KUTUPHANE_ADI) ?></title>
+    <script nonce="<?= csp_nonce() ?>">try{var t=localStorage.getItem('atabook-tema');if(t)document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -88,6 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hata) {
         <i class="bi bi-book-half"></i>
         <span class="marka-ad">AtaBook</span>
     </div>
+    <p class="text-center text-muted small mt-n2 mb-3"><?= e(KUTUPHANE_ADI) ?></p>
     <div class="panel">
         <h1 class="h4 mb-1"><?= $kurulum ? 'İlk kurulum' : 'Yönetici girişi' ?></h1>
         <p class="text-muted mb-4 small">

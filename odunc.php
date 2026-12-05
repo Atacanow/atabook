@@ -46,6 +46,15 @@ function uye_alabilir_mi(PDO $db, int $uye_id, int $kitap_id, int $haric_id = 0)
     }
 }
 
+/** Günlük kaydı için "Üye / Kitap" özeti. */
+function kayit_ozeti(PDO $db, int $uye_id, int $kitap_id): string
+{
+    $st = $db->prepare("SELECT (SELECT ad_soyad FROM uyeler WHERE id = ?) AS u, (SELECT kitap_adi FROM kitaplar WHERE id = ?) AS k");
+    $st->execute([$uye_id, $kitap_id]);
+    $r = $st->fetch();
+    return ($r['u'] ?? '?') . ' / ' . ($r['k'] ?? '?');
+}
+
 /** İşlem sonrası dönülecek sayfa: yalnızca uygulama içi, bilinen sayfalar. */
 function geri_url(): string
 {
@@ -74,13 +83,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             yonlendir('odunc.php');
         }
 
-        $ok = islem_yap($db, function ($db) use ($uye_id, $kitap_id, $son_teslim, $bugun) {
+        $fis_id = 0;
+        $ok = islem_yap($db, function ($db) use ($uye_id, $kitap_id, $son_teslim, $bugun, &$fis_id) {
             uye_alabilir_mi($db, $uye_id, $kitap_id);
             stok_dus($db, $kitap_id);
             $db->prepare("INSERT INTO odunc_islemleri (uye_id, kitap_id, verilis_tarihi, son_teslim_tarihi) VALUES (?, ?, ?, ?)")
                ->execute([$uye_id, $kitap_id, $bugun, $son_teslim]);
+            $fis_id = (int)$db->lastInsertId();
+            gunluk_yaz($db, 'odunc', 'Ödünç verildi: ' . kayit_ozeti($db, $uye_id, $kitap_id) . ' (son teslim ' . tarih($son_teslim) . ')');
             return 'Ödünç işlemi kaydedildi. Son teslim: ' . tarih($son_teslim) . '.';
-        }, 'Ödünç işlemi kaydedildi.');
+        }, 'Ödünç işlemi kaydedildi.', function () use (&$fis_id) {
+            return $fis_id ? ['etiket' => 'Fişi yazdır', 'url' => 'fis.php?id=' . $fis_id] : null;
+        });
         if (!$ok) eski_sakla();
         yonlendir('odunc.php');
     }
@@ -138,6 +152,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $db->prepare("UPDATE odunc_islemleri SET uye_id = ?, kitap_id = ?, son_teslim_tarihi = ?, iade_tarihi = ?, gecikme_cezasi = ?, ceza_odendi = ?, durum = ? WHERE id = ?")
                ->execute([$uye_id, $kitap_id, $son_teslim, $iade_tarihi, $ceza, $odendi, $durum, $id]);
+            gunluk_yaz($db, 'odunc', "Ödünç kaydı #$id düzenlendi: " . kayit_ozeti($db, $uye_id, $kitap_id) . ' (' . ($durum === 'oduncte' ? 'ödünçte' : 'iade edildi') . ', son teslim ' . tarih($son_teslim) . ')');
         }, 'Kayıt güncellendi.');
         yonlendir($ok ? 'odunc.php' : "odunc.php?duzenle_id=$id");
     }
@@ -155,11 +170,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $db->prepare("UPDATE odunc_islemleri SET iade_tarihi = ?, gecikme_cezasi = ?, ceza_odendi = 0, durum = 'iade_edildi' WHERE id = ?")
                ->execute([$bugun, $ceza, $islem_id]);
             stok_ekle($db, (int)$islem['kitap_id']);
+            gunluk_yaz($db, 'iade', 'İade alındı: ' . kayit_ozeti($db, (int)$islem['uye_id'], (int)$islem['kitap_id']) . ($ceza > 0 ? ' — gecikme cezası ' . para($ceza) : ''));
 
             return $ceza > 0
                 ? 'İade alındı. Gecikme cezası: ' . para($ceza) . ' (Cezalar sekmesinden tahsil edildi olarak işaretleyebilirsiniz).'
                 : 'İade alındı, gecikme yok.';
-        }, 'İade alındı.');
+        }, 'İade alındı.', fn() => ['etiket' => 'Fişi yazdır', 'url' => 'fis.php?id=' . $islem_id]);
         yonlendir(geri_url());
     }
 
@@ -180,6 +196,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $yeni = date('Y-m-d', strtotime($islem['son_teslim_tarihi'] . ' +' . UZATMA_GUN . ' days'));
             $db->prepare("UPDATE odunc_islemleri SET son_teslim_tarihi = ?, uzatma_sayisi = uzatma_sayisi + 1 WHERE id = ?")
                ->execute([$yeni, $islem_id]);
+            gunluk_yaz($db, 'uzatma', 'Süre uzatıldı: ' . kayit_ozeti($db, (int)$islem['uye_id'], (int)$islem['kitap_id']) . ' (yeni son teslim ' . tarih($yeni) . ')');
             return 'Süre ' . UZATMA_GUN . ' gün uzatıldı. Yeni son teslim: ' . tarih($yeni) . '.';
         }, 'Süre uzatıldı.');
         yonlendir(geri_url());
@@ -193,6 +210,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 WHERE id = ? AND durum = 'iade_edildi' AND gecikme_cezasi > 0 AND ceza_odendi = 0");
             $st->execute([$islem_id]);
             if ($st->rowCount() === 0) throw new RuntimeException('Bu kayıtta tahsil edilecek ceza yok.');
+            $r = $db->prepare("SELECT uye_id, kitap_id, gecikme_cezasi FROM odunc_islemleri WHERE id = ?");
+            $r->execute([$islem_id]);
+            $k = $r->fetch();
+            gunluk_yaz($db, 'ceza', 'Ceza tahsil edildi: ' . kayit_ozeti($db, (int)$k['uye_id'], (int)$k['kitap_id']) . ' — ' . para((int)$k['gecikme_cezasi']));
         }, 'Ceza tahsil edildi olarak işaretlendi.');
         yonlendir(geri_url());
     }
@@ -210,6 +231,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 stok_ekle($db, (int)$islem['kitap_id']);
             }
             $db->prepare("DELETE FROM odunc_islemleri WHERE id = ?")->execute([$sil_id]);
+            gunluk_yaz($db, 'odunc', "Ödünç kaydı #$sil_id silindi: " . kayit_ozeti($db, (int)$islem['uye_id'], (int)$islem['kitap_id']));
         }, 'Kayıt silindi.');
         yonlendir('odunc.php');
     }
@@ -492,6 +514,7 @@ require 'header.php';
                                         <button type="submit" class="btn btn-outline-success btn-sm"><i class="bi bi-cash-coin"></i> Tahsil et</button>
                                     </form>
                                 <?php endif; ?>
+                                <a href="fis.php?id=<?= (int)$islem['id'] ?>" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm" title="Fiş yazdır" aria-label="Fiş yazdır"><i class="bi bi-printer"></i></a>
                                 <a href="?duzenle_id=<?= (int)$islem['id'] ?>" class="btn btn-outline-primary btn-sm" title="Düzenle" aria-label="Düzenle"><i class="bi bi-pencil"></i></a>
                                 <form method="POST" class="inline-form" data-onay="Bu kayıt silinsin mi? Ödünçteyse kitap rafa geri eklenir.">
                                     <?= csrf_field() ?>

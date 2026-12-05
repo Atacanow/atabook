@@ -15,6 +15,13 @@ yerleşik yardımcı bot **AtaBot** ile sorularınızı Türkçe cevaplar.
 - **WhatsApp hatırlatma:** Geciken ya da teslimi yaklaşan üyeye hazır mesajla tek tıkla hatırlatma.
 - **Excel'e aktarma:** Kitap, üye ve ödünç listeleri Türkçe karakterlerle düzgün açılan CSV olarak indirilir.
 
+### Yönetim ve denetim
+- **Ayarlar sayfası:** Kütüphane adı, ödünç süresi, üye limiti, günlük ceza ve uzatma kuralları artık kod düzenlemeden panelden değişir ve anında geçerli olur.
+- **İşlem günlüğü:** Ödünç, iade, uzatma, ceza tahsili, kitap/üye ekleme-silme, ayar değişikliği, giriş ve çıkış kayıtları; kim, ne zaman, hangi IP'den yaptı. Tür, tarih ve metne göre filtrelenir, CSV'ye aktarılır, eski kayıtlar temizlenebilir.
+- **Ödünç / iade fişi:** İşlem sonrası tek tıkla yazdırılabilir fiş (80 mm termal yazıcı ve A4 uyumlu).
+- **Yedekleme:** Tek tıkla `.sql` yedeği indirilir; phpMyAdmin'de içe aktarılarak geri yüklenir. Yönetici hesapları yedeğe eklenmez.
+- **Çoklu yönetici ve şifre değiştirme:** Birden fazla görevli kendi hesabıyla çalışır; her işlem günlüğe kimin yaptığıyla yazılır.
+
 ### 🤖 AtaBot (yardımcı bot)
 Sağ alttaki **Yardım** düğmesi veya `Ctrl + K` ile açılır. Veritabanını yalnızca okur, hiçbir kaydı değiştirmez.
 Örnek sorular:
@@ -32,6 +39,9 @@ zekâ modeline yönlendirilebilir. Varsayılan olarak kapalıdır; bot internet 
 - Yönetici girişi (şifreler `password_hash` ile saklanır, hatalı denemelerde geçici kilit).
 - Tüm formlarda CSRF koruması, hazır sorgular (SQL enjeksiyonuna karşı), çıktı kaçışlama (XSS'e karşı).
 - İşlemler transaction içinde ve stok güncellemeleri eşzamanlı kullanıma karşı atomik.
+- İçerik güvenlik politikası (CSP), `X-Frame-Options`, `nosniff` ve benzeri güvenlik başlıkları.
+- 2 saat hareketsiz kalan oturum otomatik kapanır; `.htaccess` ile `.sql`, `.md` ve `config.local.php` dosyaları web'den indirilemez.
+- Hatalar ekrana basılmaz, sunucu günlüğüne yazılır (geliştirirken `config.local.php` içine `define('HATA_AYIKLA', true);`).
 - Açık / koyu tema, mobil uyumlu tasarım, işlem bildirimleri.
 
 ## 🛠️ Kullanılan teknolojiler
@@ -47,20 +57,13 @@ zekâ modeline yönlendirilebilir. Varsayılan olarak kapalıdır; bot internet 
 4. `http://localhost/kutuphane` adresini açın. İlk açılışta **yönetici hesabınızı oluşturmanız** istenir.
 
 > **Eski sürümden güncelliyorsanız:** Veritabanınızı silmenize gerek yok. Uygulama ilk açılışta eksik tablo ve
-> sütunları (`yoneticiler`, `kategori`, `uzatma_sayisi`, `ceza_odendi`) otomatik ekler.
+> sütunları (`yoneticiler`, `ayarlar`, `islem_gunlugu`, `kategori`, `uzatma_sayisi`, `ceza_odendi`) otomatik ekler.
 
 ### Ayarlar
-`db.php` içindeki sabitlerden değiştirilebilir:
-
-| Ayar | Varsayılan | Açıklama |
-|---|---|---|
-| `GUNLUK_CEZA` | 5 | Günlük gecikme cezası (TL) |
-| `VARSAYILAN_ODUNC_GUN` | 14 | Varsayılan ödünç süresi |
-| `MAKS_AKTIF_ODUNC` | 3 | Üyenin aynı anda alabileceği kitap |
-| `UZATMA_GUN` / `MAKS_UZATMA` | 7 / 2 | Süre uzatma miktarı ve sınırı |
-
-Veritabanı bilgilerini koda yazmak istemiyorsanız aynı klasöre `config.local.php` oluşturup
-`$password = '...';` gibi değişkenleri orada tanımlayabilirsiniz (bu dosya git'e eklenmez).
+Kurallar (ceza, süre, limit, uzatma) ve kütüphane adı **panelde Ayarlar** sayfasından değiştirilir.
+Veritabanı bağlantısı için `db.php` içindeki `$host`, `$dbname`, `$username`, `$password` kullanılır.
+Bunları koda yazmak istemezseniz aynı klasöre `config.local.php` oluşturup değişkenleri orada tanımlayabilirsiniz
+(`$password = '...';` gibi; bu dosya git'e eklenmez ve web'den erişilemez).
 
 ## 📁 Dosya yapısı
 ```
@@ -68,6 +71,9 @@ index.php        Genel bakış
 kitaplar.php     Kitap ve stok
 uyeler.php       Üyeler ve okuma geçmişi
 odunc.php        Ödünç, iade, süre uzatma, ceza tahsili
+fis.php          Yazdırılabilir ödünç/iade fişi
+ayarlar.php      Kurallar, şifre, yöneticiler, yedek, sistem bilgisi
+gunluk.php       İşlem günlüğü             yedek.php   SQL yedeği indir
 giris.php        Giriş / ilk kurulum      cikis.php   Çıkış
 disa_aktar.php   CSV dışa aktarma
 api/bot.php      AtaBot cevap servisi     bot_widget.php  Bot penceresi

@@ -30,9 +30,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($id > 0) {
                     $db->prepare("UPDATE uyeler SET ogr_no = ?, ad_soyad = ?, telefon = ? WHERE id = ?")
                        ->execute([$ogr_no, $ad_soyad, $telefon, $id]);
+                    gunluk_yaz($db, 'uye', "Üye güncellendi: $ad_soyad ($ogr_no)");
                 } else {
                     $db->prepare("INSERT INTO uyeler (ogr_no, ad_soyad, telefon) VALUES (?, ?, ?)")
                        ->execute([$ogr_no, $ad_soyad, $telefon]);
+                    gunluk_yaz($db, 'uye', "Üye eklendi: $ad_soyad ($ogr_no)");
                 }
             } catch (PDOException $e) {
                 if (($e->errorInfo[1] ?? 0) == 1062) {
@@ -62,7 +64,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ((int)$st->fetchColumn() > 0) {
                 throw new RuntimeException('Bu üyenin geçmiş ödünç kayıtları olduğu için silinemez. Önce ilgili kayıtları silmeniz gerekir.');
             }
+            $st = $db->prepare("SELECT ad_soyad, ogr_no FROM uyeler WHERE id = ?");
+            $st->execute([$sil_id]);
+            $u = $st->fetch();
             $db->prepare("DELETE FROM uyeler WHERE id = ?")->execute([$sil_id]);
+            if ($u) gunluk_yaz($db, 'uye', "Üye silindi: {$u['ad_soyad']} ({$u['ogr_no']})");
         }, 'Üye silindi.');
         yonlendir('uyeler.php');
     }

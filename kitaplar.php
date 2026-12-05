@@ -40,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $db->prepare("INSERT INTO kitaplar (kitap_adi, yazar, kategori, toplam_stok, mevcut_stok) VALUES (?, ?, ?, ?, ?)")
                    ->execute([$kitap_adi, $yazar, $kategori, $stok, $stok]);
+                gunluk_yaz($db, 'kitap', "Kitap eklendi: $kitap_adi — $yazar ($stok adet)");
             }, 'Kitap eklendi.');
         } else {
             $ok = islem_yap($db, function ($db) use ($id, $kitap_adi, $yazar, $kategori, $stok) {
@@ -54,6 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $db->prepare("UPDATE kitaplar SET kitap_adi = ?, yazar = ?, kategori = ?, toplam_stok = ?, mevcut_stok = ? WHERE id = ?")
                    ->execute([$kitap_adi, $yazar, $kategori, $stok, $stok - $oduncteki, $id]);
+                gunluk_yaz($db, 'kitap', "Kitap güncellendi: $kitap_adi — $yazar (toplam stok {$eski['toplam_stok']} → $stok)");
             }, 'Kitap güncellendi.');
             if (!$ok) {
                 eski_sakla();
@@ -72,7 +74,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ((int)$st->fetchColumn() > 0) {
                 throw new RuntimeException('Bu kitabın ödünç kayıtları olduğu için silinemez. Önce ilgili ödünç kayıtlarını silmeniz gerekir.');
             }
+            $st = $db->prepare("SELECT kitap_adi, yazar FROM kitaplar WHERE id = ?");
+            $st->execute([$sil_id]);
+            $k = $st->fetch();
             $db->prepare("DELETE FROM kitaplar WHERE id = ?")->execute([$sil_id]);
+            if ($k) gunluk_yaz($db, 'kitap', "Kitap silindi: {$k['kitap_adi']} — {$k['yazar']}");
         }, 'Kitap silindi.');
         yonlendir($geri);
     }

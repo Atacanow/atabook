@@ -38,3 +38,12 @@ INSERT INTO odunc_islemleri (uye_id, kitap_id, verilis_tarihi, son_teslim_tarihi
 (3, 5, CURDATE() - INTERVAL 15 DAY, CURDATE() - INTERVAL 1 DAY,  CURDATE() - INTERVAL 3 DAY, 0, 'iade_edildi', 0, 0),
 (5, 1, CURDATE() - INTERVAL 9 DAY,  CURDATE() + INTERVAL 5 DAY,  CURDATE() - INTERVAL 2 DAY, 0, 'iade_edildi', 0, 0),
 (4, 4, CURDATE() - INTERVAL 7 DAY,  CURDATE() + INTERVAL 7 DAY,  CURDATE(), 0, 'iade_edildi', 0, 0);
+
+-- Örnek işlem günlüğü (Günlük sayfasını denemek için)
+INSERT INTO islem_gunlugu (zaman, yonetici, tur, islem, ip) VALUES
+(NOW() - INTERVAL 3 HOUR,    'admin', 'oturum', 'Giriş yapıldı', '127.0.0.1'),
+(NOW() - INTERVAL 2 HOUR,    'admin', 'odunc',  'Ödünç verildi: Ahmet Yılmaz / Suç ve Ceza (son teslim 18.12.2026)', '127.0.0.1'),
+(NOW() - INTERVAL 90 MINUTE, 'admin', 'iade',   'İade alındı: Elif Demir / Tutunamayanlar', '127.0.0.1'),
+(NOW() - INTERVAL 1 HOUR,    'admin', 'ceza',   'Ceza tahsil edildi: Can Öztürk / Kürk Mantolu Madonna — 15 TL', '127.0.0.1'),
+(NOW() - INTERVAL 1 DAY,     'admin', 'kitap',  'Kitap eklendi: Nutuk — Mustafa Kemal Atatürk (5 adet)', '127.0.0.1'),
+(NOW() - INTERVAL 1 DAY,     'admin', 'uye',    'Üye eklendi: Zeynep Şahin (257040004)', '127.0.0.1');

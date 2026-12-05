@@ -59,6 +59,17 @@ switch ($tur) {
         }
         break;
 
+    case 'gunluk':
+        $filtre = $_GET['filtre'] ?? '';
+        $baslik = ['Tarih', 'Saat', 'Tür', 'İşlem', 'Kullanıcı', 'IP'];
+        $st = $db->prepare("SELECT zaman, tur, islem, yonetici, ip FROM islem_gunlugu" . ($filtre !== '' ? " WHERE tur = ?" : '') . " ORDER BY id DESC LIMIT 20000");
+        $st->execute($filtre !== '' ? [$filtre] : []);
+        $satirlar = [];
+        foreach ($st as $r) {
+            $satirlar[] = [tarih(substr($r['zaman'], 0, 10)), substr($r['zaman'], 11, 5), $r['tur'], $r['islem'], $r['yonetici'], $r['ip']];
+        }
+        break;
+
     default:
         http_response_code(400);
         exit('Geçersiz dışa aktarma türü.');

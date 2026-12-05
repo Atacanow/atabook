@@ -1,7 +1,7 @@
 -- AtaBook - sıfırdan kurulum için veritabanı şeması
 -- phpMyAdmin > İçe aktar ile bu dosyayı yükleyin.
 -- Eski bir kurulumunuz varsa bu dosyayı çalıştırmanız GEREKMEZ: uygulama ilk açılışta
--- eksik tablo ve sütunları (yoneticiler, kategori, uzatma_sayisi, ceza_odendi) kendisi ekler.
+-- eksik tablo ve sütunları (yoneticiler, ayarlar, islem_gunlugu, kategori, uzatma_sayisi, ceza_odendi) kendisi ekler.
 
 CREATE DATABASE IF NOT EXISTS kutuphane_db CHARACTER SET utf8mb4 COLLATE utf8mb4_turkish_ci;
 SET NAMES utf8mb4;
@@ -48,6 +48,23 @@ CREATE TABLE IF NOT EXISTS odunc_islemleri (
     KEY idx_durum_teslim (durum, son_teslim_tarihi),
     CONSTRAINT fk_odunc_uye   FOREIGN KEY (uye_id)   REFERENCES uyeler(id)   ON DELETE RESTRICT,
     CONSTRAINT fk_odunc_kitap FOREIGN KEY (kitap_id) REFERENCES kitaplar(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS ayarlar (
+    anahtar VARCHAR(50)  NOT NULL PRIMARY KEY,
+    deger   VARCHAR(255) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
+
+CREATE TABLE IF NOT EXISTS islem_gunlugu (
+    id          BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    zaman       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    yonetici_id INT UNSIGNED NULL,
+    yonetici    VARCHAR(100) NOT NULL DEFAULT '',
+    tur         VARCHAR(20)  NOT NULL,
+    islem       VARCHAR(255) NOT NULL,
+    ip          VARCHAR(45)  NULL,
+    KEY idx_zaman (zaman),
+    KEY idx_tur (tur, zaman)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_turkish_ci;
 
 -- ---------------------------------------------------------------------
