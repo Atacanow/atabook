@@ -82,3 +82,8 @@ header.php / footer.php   Ortak şablon
 assets/          style.css, app.js, bot.js
 schema.sql       Veritabanı şeması        ornek_veri.sql  Örnek veri
 ```
+
+
+## Web sitesi (GitHub Pages)
+
+`docs/` klasörü statik tanıtım sitesini ve tarayıcıda çalışan demoyu içerir (`docs/demo/`). Yayınlamak için: Settings → Pages → Branch: `main`, klasör: `/docs`. Gerçek uygulama PHP/MySQL gerektirir, Pages üzerinde çalışmaz.

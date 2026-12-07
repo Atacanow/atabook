@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AtaBook – Kütüphane yönetim paneli</title>
+<meta name="description" content="AtaBook: kitap, üye ve ödünç takibini tek yerden yöneten, PHP ve MySQL ile yazılmış açık kaynak kütüphane paneli. Tarayıcıda canlı demoyu deneyin.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#10222b;--paper:#f2f6f5;--card:#fff;--teal:#0f766e;--teal-d:#0b5a54;--stamp:#3b3a8f;--line:#d5e0de;--mut:#51666d}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 18px/1.6 "Source Sans 3",system-ui,sans-serif}
+h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.08;margin:0;letter-spacing:-.02em}
+a{color:var(--teal-d)}
+:focus-visible{outline:3px solid var(--stamp);outline-offset:3px;border-radius:4px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:20px 0}
+nav b{font:800 22px "Bricolage Grotesque",sans-serif}
+nav div{display:flex;gap:22px;align-items:center;font-size:16px}
+nav a{text-decoration:none;color:var(--ink)}
+.btn{display:inline-block;padding:13px 22px;border-radius:10px;background:var(--teal);color:#fff!important;font-weight:600;text-decoration:none;border:2px solid var(--teal)}
+.btn:hover{background:var(--teal-d)}
+.btn.ghost{background:transparent;color:var(--ink)!important;border-color:var(--ink)}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:center;padding:56px 0 88px}
+.hero h1{font-size:clamp(40px,6vw,72px);font-weight:800}
+.hero p{font-size:20px;color:var(--mut);max-width:30em;margin:22px 0 30px}
+.hero .cta{display:flex;gap:12px;flex-wrap:wrap}
+/* iade fişi */
+.slip{background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:26px;position:relative;box-shadow:8px 8px 0 var(--ink);transform:rotate(1.2deg)}
+.slip h2{font-size:24px;margin-bottom:4px}
+.slip small{color:var(--mut)}
+.slip .book{border-top:2px dashed var(--line);margin-top:16px;padding-top:16px}
+.slip label{display:block;font-weight:600;margin:14px 0 6px;font-size:16px}
+.slip input[type=range]{width:100%;accent-color:var(--teal)}
+.rows{display:grid;grid-template-columns:1fr auto;gap:6px 14px;margin-top:18px;border-top:2px dashed var(--line);padding-top:16px;font-size:17px}
+.rows dd{margin:0;font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.rows dt{color:var(--mut)}
+.stamp{position:absolute;right:18px;top:18px;border:3px solid var(--stamp);color:var(--stamp);border-radius:6px;padding:4px 12px;font:800 15px "Bricolage Grotesque",sans-serif;transform:rotate(-8deg);opacity:.9;transition:.25s}
+.stamp.late{border-color:#b42318;color:#b42318}
+section{padding:72px 0}
+section.alt{background:var(--card);border-block:1px solid var(--line)}
+h2.t{font-size:clamp(30px,4vw,44px);margin-bottom:12px;max-width:16em}
+.lead{color:var(--mut);max-width:36em;margin:0 0 40px}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:36px 32px}
+.feat h3{font-size:21px;margin-bottom:6px}
+.feat p{margin:0;color:var(--mut);font-size:17px}
+.shot{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;margin-bottom:64px}
+.shot:nth-child(even) .txt{order:2}
+.shot img{width:100%;height:auto;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(16,34,43,.14);display:block}
+.shot h3{font-size:28px;margin-bottom:10px}
+.shot p{color:var(--mut);margin:0}
+.mob{max-width:260px!important;margin:0 auto}
+pre{background:var(--ink);color:#e6f2ef;padding:22px;border-radius:10px;overflow:auto;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace}
+ol.steps{padding-left:22px}ol.steps li{margin:8px 0}
+code{background:#e3ecea;padding:1px 6px;border-radius:4px;font-size:.92em}
+footer{padding:40px 0 56px;color:var(--mut);font-size:16px;border-top:1px solid var(--line)}
+@media(max-width:860px){.hero,.shot{grid-template-columns:1fr}.shot:nth-child(even) .txt{order:0}.slip{transform:none;box-shadow:5px 5px 0 var(--ink);margin-right:5px}nav div a.h{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><b>AtaBook</b><div><a class="h" href="#ozellikler">Özellikler</a><a class="h" href="#kurulum">Kurulum</a><a href="https://github.com/Atacanow/atabook">GitHub</a><a class="btn" href="demo/">Demoyu aç</a></div></nav>
+
+<header class="hero">
+<div>
+<h1>Kitaplar nerede, kimde, ne zaman dönecek?</h1>
+<p>AtaBook okul ve küçük kütüphaneler için kitap, üye ve ödünç takibini tek panelde toplar. Gecikme cezasını kendisi hesaplar, işlem geçmişini tutar.</p>
+<div class="cta"><a class="btn" href="demo/">Canlı demoyu dene</a><a class="btn ghost" href="#kurulum">Kendi bilgisayarına kur</a></div>
+</div>
+<aside class="slip" aria-label="Gecikme cezası hesaplayıcı">
+<span class="stamp" id="stamp">ZAMANINDA</span>
+<h2>Ödünç fişi</h2><small>Varsayılan kurallarla: 14 gün süre, günlüğü 5 ₺ ceza</small>
+<div class="book"><b>Suç ve Ceza</b><br><small>Fyodor Dostoyevski · Ahmet Yılmaz</small></div>
+<label for="gun">Kitap kaç gün sonra iade edildi? <b id="gunv">10</b></label>
+<input id="gun" type="range" min="1" max="40" value="10">
+<dl class="rows">
+<dt>Son teslim</dt><dd>14. gün</dd>
+<dt>Gecikme</dt><dd id="gec">0 gün</dd>
+<dt>Ceza</dt><dd id="ceza">0 ₺</dd>
+</dl>
+</aside>
+</header>
+</div>
+
+<section class="alt" id="ozellikler"><div class="wrap">
+<h2 class="t">Bir kütüphanecinin günlük işleri, tek yerde</h2>
+<p class="lead">Excel tablosu ve defterle uğraşmayın. Panelde her şey birkaç tık uzakta.</p>
+<div class="feat">
+<div><h3>Kitap ve üye kayıtları</h3><p>Arama, kategori filtresi, stok takibi ve sayfalama. Silinen kayıtlar ödünç geçmişini bozmaz.</p></div>
+<div><h3>Ödünç, iade, uzatma</h3><p>Stok ve üye limiti otomatik kontrol edilir. Süre uzatılır, iade tek tıkla alınır.</p></div>
+<div><h3>Gecikme cezası</h3><p>Ceza günlük ücretle hesaplanır, tahsil edildiğinde işaretlenir. Ücret ve süreler Ayarlar sayfasından değişir.</p></div>
+<div><h3>AtaBot</h3><p>"Elif'in kitapları ne zaman dönecek?" gibi Türkçe soruları yanıtlayan, yalnızca okuyan yardımcı bot.</p></div>
+<div><h3>İşlem günlüğü</h3><p>Kim, ne zaman, neyi değiştirdi. Her işlem kaydedilir ve CSV olarak indirilebilir.</p></div>
+<div><h3>Fiş, yedek, çoklu yönetici</h3><p>Yazdırılabilir ödünç fişi, tek tıkla SQL yedeği ve birden çok yönetici hesabı.</p></div>
+</div></div></section>
+
+<section><div class="wrap">
+<h2 class="t">Ekranlardan bakın</h2>
+<p class="lead">Açık ve koyu tema, telefonda da çalışan düzen.</p>
+<div class="shot"><div class="txt"><h3>Genel bakış</h3><p>Geciken kitaplar, stok durumu ve haftalık hareketler açılışta görünür. AtaBot sağ altta bekler.</p></div><img src="img/panel.jpg" alt="AtaBook genel bakış sayfası" loading="lazy"></div>
+<div class="shot"><div class="txt"><h3>Ödünç takibi</h3><p>Aktif, geciken ve iade edilen kayıtlar ayrı süzülür. Ceza ve uzatma işlemleri satırın yanında.</p></div><img src="img/odunc.jpg" alt="Ödünç işlemleri listesi" loading="lazy"></div>
+<div class="shot"><div class="txt"><h3>AtaBot</h3><p>Kitap, üye ve gecikme sorularını yanıtlar. İsterseniz Ollama ile yerel bir dil modeline bağlanır.</p></div><img src="img/atabot.jpg" alt="AtaBot sohbet penceresi" loading="lazy"></div>
+<div class="shot"><div class="txt"><h3>Ayarlar ve işlem günlüğü</h3><p>Kütüphane adı, süreler, ceza ve limitler panelden değişir. Günlük her değişikliği saklar.</p></div><img src="img/ayarlar.jpg" alt="Ayarlar sayfası" loading="lazy"></div>
+<div class="shot"><div class="txt"><h3>Koyu tema ve mobil</h3><p>Tema tercihi hatırlanır. Menü telefonda yana kayan çekmeceye dönüşür.</p></div><img src="img/koyu.jpg" alt="Koyu tema" loading="lazy"></div>
+</div></section>
+
+<section class="alt" id="kurulum"><div class="wrap">
+<h2 class="t">Kendi bilgisayarında çalıştır</h2>
+<p class="lead">Gerçek uygulama PHP ve MySQL gerektirir. GitHub Pages bunları çalıştıramaz, bu yüzden bu sitedeki demo tarayıcıda çalışan bir örnektir.</p>
+<ol class="steps">
+<li><a href="https://www.apachefriends.org/">XAMPP</a> kurup Apache ve MySQL'i başlatın.</li>
+<li>Repoyu <code>htdocs/kutuphane</code> klasörüne indirin.</li>
+<li>phpMyAdmin'de <code>schema.sql</code> dosyasını içe aktarın. İsterseniz <code>ornek_veri.sql</code> ile örnek kayıt ekleyin.</li>
+<li><code>config.local.php</code> dosyasına veritabanı bilgilerinizi yazın.</li>
+<li><code>http://localhost/kutuphane</code> adresini açıp ilk yönetici hesabını oluşturun.</li>
+</ol>
+<pre>git clone https://github.com/Atacanow/atabook.git
+cd atabook
+# schema.sql dosyasını MySQL'e aktar, sonra:
+php -S 127.0.0.1:8080</pre>
+</div></section>
+
+<div class="wrap"><footer>AtaBook, Atacan tarafından yapılmış açık kaynak bir kütüphane panelidir. <a href="https://github.com/Atacanow/atabook">Kaynak kodu GitHub'da</a>.</footer></div>
+
+<script>
+const g=document.getElementById('gun');
+function h(){const d=+g.value,late=Math.max(0,d-14);
+document.getElementById('gunv').textContent=d;
+document.getElementById('gec').textContent=late+' gün';
+document.getElementById('ceza').textContent=(late*5)+' ₺';
+const s=document.getElementById('stamp');s.textContent=late?'GECİKTİ':'ZAMANINDA';s.classList.toggle('late',late>0)}
+g.addEventListener('input',h);h();
+</script>
+</body>
+</html>
