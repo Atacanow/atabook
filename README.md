@@ -2,7 +2,10 @@
 
 Okul ve kurum kütüphaneleri için **PHP + MySQL** ile yazılmış web tabanlı kütüphane yönetim sistemi.
 Kitap verme, geri alma, kimde hangi kitabın olduğu, teslim günü geçenler, üye ve kitap kayıtları,
-raporlar ve işlem günlüğü tek bir yerde toplanır.
+gecikme cezası, stok durumu, raporlar ve işlem günlüğü tek bir yerde toplanır.
+
+**▶ Canlı demo: [atacanow.github.io/atabook](https://atacanow.github.io/atabook/)**: kurulum gerektirmez; rol seçip tek tıkla girilir.
+Demo, uygulamanın tarayıcıda çalışan bir kopyasıdır (kayıtlar yalnızca o tarayıcıda saklanır). Asıl sistem PHP + MySQL ile çalışır.
 
 Sistem **boş bir veritabanıyla** gelir: içinde hazır kitap, üye ya da kullanıcı yoktur.
 İlk açılışta tarayıcıdan yönetici hesabı oluşturulur, kitaplar ve üyeler kütüphaneye göre girilir.
@@ -31,19 +34,28 @@ Sistem **boş bir veritabanıyla** gelir: içinde hazır kitap, üye ya da kulla
 | Ekran | Ne yapar |
 |---|---|
 | **Ana Sayfa** | Dört büyük kısayol (Kitap Ver, Geri Al, Kitaplar, Yeni Üye), özet kartları (toplam, rafta, okuyucuda, teslimi geçmiş, üye), teslim günü geçenler listesi ve son hareketler. |
-| **Kitap Ver** | Üç adım: 1) kitabı bul, 2) kimin alacağını seç, 3) teslim gününü onayla. Kişiye özel ödünç süresi önerilir, istenirse belirli bir saate kadar teslim verilebilir. Kişi başı kitap sınırı dolmuşsa ya da teslimi geçmiş kitabı varsa uyarır. |
-| **Kitap Geri Al** | Okuyucudaki kitaplar teslim gününe göre sıralı. Tek tıkla geri alma, süre uzatma (+7 gün) ve teslim gününü değiştirme. |
+| **Kitap Ver** | Üç adım: 1) kitabı bul, 2) kimin alacağını seç, 3) teslim gününü onayla. Kişiye özel ödünç süresi önerilir, istenirse belirli bir saate kadar teslim verilebilir. Kişi başı kitap sınırı dolmuşsa, teslimi geçmiş kitabı ya da ödenmemiş gecikme cezası varsa uyarır. |
+| **Kitap Geri Al** | Okuyucudaki kitaplar teslim gününe göre sıralı. Tek tıkla geri alma, süre uzatma (+7 gün) ve teslim gününü değiştirme. Geciken kitapta biriken ceza görünür; geri alınırken **gecikme cezası** (gecikilen gün × günlük ücret) hesaplanıp kaydedilir. |
 | **Kitaplar** | Arama (Türkçe harf duyarsız: `calikusu` yazınca *Çalıkuşu* bulunur), durum ve tür süzgeci, sıralama, sayfalama. Ekleme (aynı kitaptan birden çok nüsha, her birine ayrı numara), düzenleme, silme, kitabın ödünç geçmişi, Excel'e (CSV) aktarma. |
-| **Üyeler** | Arama, "elinde kitap olanlar" süzgeci, ekleme, düzenleme, silme, kişinin okuma geçmişi, kişiye özel ödünç süresi, Excel'e aktarma. |
-| **Raporlar** | Teslimi geçenler, okuyucudakiler, tarih aralığına göre ödünç geçmişi, en çok okunan kitaplar, en çok okuyan üyeler. Hepsi Excel'e aktarılabilir. |
+| **Üyeler** | Arama, "elinde kitap olanlar" süzgeci, ekleme, düzenleme, silme, kişinin okuma geçmişi (her kitabın gecikme cezasıyla), ödenen cezayı "Ödendi" olarak işaretleme, ödenmemiş ceza rozeti, kişiye özel ödünç süresi, Excel'e aktarma. |
+| **Raporlar** | Teslimi geçenler, okuyucudakiler, tarih aralığına göre ödünç geçmişi, en çok okunan kitaplar, en çok okuyan üyeler, **gecikme cezaları** (ödenmemiş / biriken / ödenen toplamlarıyla) ve **stok durumu** (her kitabın kaç nüshası var, kaçı rafta, kaçı okuyucuda). Hepsi Excel'e aktarılabilir. |
 | **Kullanıcılar** *(yönetici)* | Sisteme giriş yapacak personeli ekleme, rol verme, hesabı kapatma, şifre sıfırlama, silme. |
-| **Ayarlar** *(yönetici)* | Kütüphane adı, varsayılan ödünç süresi, kişi başı kitap sınırı, uzatma süresi. |
+| **Ayarlar** *(yönetici)* | Kütüphane adı, varsayılan ödünç süresi, kişi başı kitap sınırı, uzatma süresi, günlük gecikme cezası (TL). |
 | **İşlem Günlüğü** *(yönetici)* | Her işlem; kimin yaptığı, saati ve IP adresiyle. Tür, kişi, tarih aralığı ve metinle süzülebilir. |
 | **Hesabım** | Kendi bilgilerini görme ve şifre değiştirme. |
 
 Kitabın "rafta / okuyucuda" durumu ayrı bir alanda tutulmaz, `odunc` tablosundaki iadesi yapılmamış kayıttan türetilir.
 Böylece "okuyucuda görünüyor ama kaydı yok" türünden tutarsızlık oluşamaz. Geçmişi olan kitap ya da üye silindiğinde
 kayıt gizlenir (`silindi = 1`), eski ödünç kayıtları bozulmaz.
+
+### Ödevdeki şartların karşılığı
+
+| Şart | Nerede |
+|---|---|
+| **Kitap stok yönetimi** | Kitaplar sayfası (nüsha ekleme, rafta/okuyucuda durumu, süzgeç) ve Raporlar → **Stok durumu** (kitap başına nüsha, rafta, okuyucuda, kitap numaraları). |
+| **Ödünç alma** | Kitap Ver (3 adım, sınır ve uyarılar), Kitap Geri Al (geri alma, uzatma). |
+| **Gecikme cezası hesaplama** | Geri alırken `gecikme günü × günlük ücret` (`inc/cekirdek.php` → `gecikme_gunu()`, `ceza_tutari()`); tutar `odunc.ceza`'ya yazılır, ödeme `odunc.ceza_odendi` ile işaretlenir. Günlük ücret Ayarlar'dan değişir. Raporlar → **Gecikme cezaları**. |
+| **Üye geçmişi** | Üyeler → *Geçmiş*: kişinin aldığı tüm kitaplar, teslim durumu ve cezaları. |
 
 ---
 
@@ -53,9 +65,9 @@ kayıt gizlenir (`silindi = 1`), eski ödünç kayıtları bozulmaz.
 |---|---|---|
 | 1 | **Veritabanı tasarımı (PDO)** — en az 3 ilişkili tablo | 6 tablo: `kullanicilar`, `kitaplar`, `uyeler`, `odunc`, `ayarlar`, `gunluk`. `odunc` tablosu `kitaplar`, `uyeler` ve `kullanicilar` tablolarına **FOREIGN KEY** ile bağlıdır; `kitaplar` ve `gunluk` da `kullanicilar`'a bağlıdır. Bağlantı yalnızca **PDO** ile kurulur (`inc/cekirdek.php` → `db()`), `ERRMODE_EXCEPTION` ve gerçek hazır sorgu (`ATTR_EMULATE_PREPARES = false`) açıktır. |
 | 2 | **Oturum ve yetkilendirme** — SESSION, `password_hash()`, en az 2 rol | Giriş/çıkış `$_SESSION` ile (`giris.php`, `cikis.php`). Şifreler `password_hash()` ile saklanır, `password_verify()` ile denetlenir, gerekirse `password_needs_rehash()` ile yenilenir. İki rol: **Admin** ve **Kullanıcı** (`kullanicilar.rol` ENUM). `giris_gerekli()` ve `admin_gerekli()` fonksiyonları her sayfanın başında yetkiyi denetler. Girişte `session_regenerate_id(true)`, 30 dakika hareketsizlikte otomatik çıkış. |
-| 3 | **Tam CRUD** | **Kitaplar**, **Üyeler** ve **Kullanıcılar** için ekleme, listeleme/süzme/arama/sayfalama, güncelleme ve silme. Ödünç kayıtları için de ekleme (kitap ver), listeleme (geri al, raporlar), güncelleme (geri alma, süre uzatma, teslim günü değiştirme). |
+| 3 | **Tam CRUD** | **Kitaplar**, **Üyeler** ve **Kullanıcılar** için ekleme, listeleme/süzme/arama/sayfalama, güncelleme ve silme. Ödünç kayıtları için de ekleme (kitap ver), listeleme (geri al, raporlar), güncelleme (geri alma ve ceza kaydı, ceza ödendi işareti, süre uzatma, teslim günü değiştirme). |
 | 4 | **Güvenlik ve veri doğrulama** | Tüm sorgular **Prepared Statement** (`sorgu()` yardımcısı, parametreler `bindValue` ile bağlanır). Ekrana basılan her veri **`htmlspecialchars()`** ile kaçışlanır (`e()` fonksiyonu). Formlarda sunucu tarafı doğrulama (`metin_al()`, `sayi_al()`, tarih/saat/ISBN/telefon kontrolü) ve tarayıcı tarafı `required`, `maxlength`, `pattern`. Ek olarak CSRF anahtarı, kaba kuvvet koruması ve güvenlik başlıkları (ayrıntılar aşağıda). |
-| 5 | **GitHub teslimi ve dokümantasyon** | Kaynak kodlar, dışa aktarılmış veritabanı dosyası [`veritabani/atabook.sql`](veritabani/atabook.sql), kurulum adımları ve ekran görüntüleri bu depodadır. |
+| 5 | **GitHub teslimi ve dokümantasyon** | Kaynak kodlar, dışa aktarılmış veritabanı dosyası [`veritabani/atabook.sql`](veritabani/atabook.sql), kurulum adımları ve ekran görüntüleri bu depodadır. Ayrıca GitHub Pages üzerinde [canlı demo](https://atacanow.github.io/atabook/) (`docs/`). |
 
 ---
 
@@ -110,79 +122,18 @@ Geri yüklemek için aynı dosya **İçe aktar** ile yüklenir.
 
 ## Veritabanı tasarımı
 
-```mermaid
-erDiagram
-    kullanicilar ||--o{ odunc : "veren / geri alan"
-    kullanicilar ||--o{ kitaplar : "ekleyen"
-    kullanicilar ||--o{ gunluk : "yapan"
-    kitaplar ||--o{ odunc : "ödünç verilen"
-    uyeler ||--o{ odunc : "alan"
+![Veritabanı tasarımı (ER diyagramı)](ekran-goruntuleri/veritabani-semasi.svg)
 
-    kullanicilar {
-        int id PK
-        varchar kullanici_adi UK
-        varchar ad_soyad
-        varchar sifre_hash "password_hash()"
-        enum rol "admin | kullanici"
-        tinyint aktif
-        datetime son_giris
-    }
-    kitaplar {
-        int id PK
-        varchar kitap_no UK
-        varchar ad
-        varchar yazar
-        varchar yayinevi
-        varchar tur
-        varchar isbn
-        int sayfa_sayisi
-        varchar raf
-        int ekleyen_id FK
-        tinyint silindi
-    }
-    uyeler {
-        int id PK
-        int uye_no UK
-        varchar ad_soyad
-        varchar telefon
-        varchar sinif
-        smallint odunc_suresi "0 = genel ayar"
-        tinyint silindi
-    }
-    odunc {
-        int id PK
-        int kitap_id FK
-        int uye_id FK
-        int veren_id FK
-        int alan_id FK
-        datetime verilis_tarihi
-        datetime son_teslim
-        tinyint saat_var
-        tinyint uzatma_sayisi
-        datetime iade_tarihi "NULL = okuyucuda"
-    }
-    gunluk {
-        int id PK
-        datetime zaman
-        int kullanici_id FK
-        varchar tur
-        varchar aciklama
-        varchar ip
-    }
-    ayarlar {
-        varchar anahtar PK
-        varchar deger
-    }
-```
+*PK: birincil anahtar, FK: yabancı anahtar, UK: benzersiz (UNIQUE).*
 
 | Tablo | Açıklama |
 |---|---|
 | `kullanicilar` | Sisteme giriş yapan personel. Şifre düz metin olarak değil, `password_hash()` çıktısı olarak saklanır. |
 | `kitaplar` | Her nüsha ayrı satırdır ve kendi kitap numarasını taşır. `arama` sütunu Türkçe harfleri sadeleştirilmiş arama metnidir. |
 | `uyeler` | Kitap alan kişiler (öğrenci, öğretmen...). |
-| `odunc` | Ödünç hareketleri. `iade_tarihi` boşsa kitap okuyucudadır. `ON DELETE RESTRICT` ile ödünç geçmişi olan kitap/üye veritabanından silinemez. |
+| `odunc` | Ödünç hareketleri. `iade_tarihi` boşsa kitap okuyucudadır. `ceza` geri alma anında hesaplanan gecikme cezası (TL), `ceza_odendi` ödenip ödenmediği. `ON DELETE RESTRICT` ile ödünç geçmişi olan kitap/üye veritabanından silinemez. |
 | `gunluk` | İşlem günlüğü: kim, ne zaman, ne yaptı. |
-| `ayarlar` | Anahtar-değer biçiminde genel ayarlar. |
+| `ayarlar` | Anahtar-değer biçiminde genel ayarlar (`odunc_suresi`, `kitap_siniri`, `uzatma_gunu`, `gecikme_cezasi`...). |
 
 ---
 
@@ -191,6 +142,7 @@ erDiagram
 | İşlem | Admin | Kullanıcı |
 |---|:-:|:-:|
 | Kitap verme, geri alma, süre uzatma | ✔ | ✔ |
+| Gecikme cezasını "ödendi" olarak işaretleme | ✔ | ✔ |
 | Kitap ve üye ekleme / düzenleme / listeleme | ✔ | ✔ |
 | Raporlar ve Excel'e aktarma | ✔ | ✔ |
 | Kendi şifresini değiştirme | ✔ | ✔ |
@@ -232,10 +184,10 @@ atabook/
 ├── giris.php            Giriş
 ├── cikis.php            Çıkış (POST + CSRF)
 ├── kitap_ver.php        Ödünç verme (3 adım)
-├── geri_al.php          Geri alma, süre uzatma, teslim günü değiştirme
+├── geri_al.php          Geri alma (gecikme cezası), süre uzatma, teslim günü değiştirme
 ├── kitaplar.php         Kitap CRUD, arama, geçmiş, CSV
 ├── uyeler.php           Üye CRUD, arama, okuma geçmişi, CSV
-├── raporlar.php         Raporlar ve CSV
+├── raporlar.php         Raporlar (gecikme cezaları, stok durumu dahil) ve CSV
 ├── kullanicilar.php     Kullanıcı ve rol yönetimi (Admin)
 ├── ayarlar.php          Genel ayarlar (Admin)
 ├── gunluk.php           İşlem günlüğü (Admin)
@@ -247,9 +199,10 @@ atabook/
 │   ├── giris_ust.php    Giriş ve kurulum ekranı iskeleti
 │   └── ikonlar.php      Çizgi simgeler (SVG)
 ├── assets/              CSS, JavaScript, simge
+├── docs/                GitHub Pages canlı demosu (tarayıcıda çalışan JavaScript kopyası)
 ├── veritabani/
 │   └── atabook.sql      Dışa aktarılmış veritabanı (boş, yalnızca yapı ve varsayılan ayarlar)
-└── ekran-goruntuleri/   README görselleri
+└── ekran-goruntuleri/   README görselleri ve veritabanı şeması (SVG)
 ```
 
 ---
@@ -301,6 +254,7 @@ atabook/
 | Kurulum ekranı yerine giriş ekranı geliyor | Veritabanında zaten kullanıcı var. Sıfırdan başlamak için `atabook.sql` dosyasını tekrar içe aktarın (**tüm veriler silinir**). |
 | Şifreyi unuttum | Başka bir yönetici **Kullanıcılar** sayfasından yeni şifre verebilir. Tek yönetici sizseniz phpMyAdmin'de `kullanicilar` tablosundaki satırları silince kurulum ekranı yeniden açılır (kitap ve üye kayıtları korunur). |
 | "Sayfanın süresi dolmuş" uyarısı | Form çok uzun süre açık kaldı ya da oturum kapandı. Sayfayı yenileyip tekrar deneyin. |
+| Güncellemeden sonra ceza sütunları yok | Gerek yok: uygulama ilk bağlantıda `odunc.ceza` ve `ceza_odendi` sütunlarını ve `gecikme_cezasi` ayarını kendisi ekler (`sema_guncelle()`). Veritabanı kullanıcısının `ALTER` yetkisi yoksa `atabook.sql`'deki sütunları elle ekleyin. |
 | Excel'de Türkçe karakterler bozuk | CSV dosyası UTF-8 (BOM'lu) ve `;` ayraçlıdır; Excel'de çift tıklayarak açın. |
 
 ---

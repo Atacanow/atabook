@@ -43,6 +43,23 @@ if (post_mu()) {
         yonlendir('uyeler.php');
     }
 
+    // ---------- GECİKME CEZASI ÖDENDİ ----------
+    if ($islem === 'ceza_ode') {
+        $o = sorgu('SELECT o.*, k.ad AS kitap, u.ad_soyad FROM odunc o JOIN kitaplar k ON k.id = o.kitap_id JOIN uyeler u ON u.id = o.uye_id
+            WHERE o.id = ?', [(int)($_POST['id'] ?? 0)])->fetch();
+        if (!$o) {
+            bildir('hata', 'Kayıt bulunamadı.');
+            yonlendir('uyeler.php');
+        }
+        // Yalnızca geri gelmiş ve ödenmemiş cezası olan kayıt; iki kez basılırsa ikincisi bir şey değiştirmez
+        $st = sorgu('UPDATE odunc SET ceza_odendi = 1 WHERE id = ? AND iade_tarihi IS NOT NULL AND ceza > 0 AND ceza_odendi = 0', [(int)$o['id']]);
+        if ($st->rowCount() === 1) {
+            gunluge('Ceza', "Ödendi: {$o['ad_soyad']} · {$o['kitap']} · " . para_yaz((float)$o['ceza']));
+            bildir('basari', para_yaz((float)$o['ceza']) . " gecikme cezası ödendi olarak işaretlendi.");
+        }
+        yonlendir('uyeler.php?gecmis=' . (int)$o['uye_id']);
+    }
+
     if ($islem === 'kaydet') {
         $id = (int)($_POST['id'] ?? 0);
         $eski = $id ? uye_bul($id) : null;
@@ -119,17 +136,18 @@ if ($mod === 'liste') {
     $ozet = "SELECT u.*,
         (SELECT COUNT(*) FROM odunc o WHERE o.uye_id = u.id AND o.iade_tarihi IS NULL) AS elinde,
         (SELECT COUNT(*) FROM odunc o WHERE o.uye_id = u.id AND " . GECIKMIS_SQL . ") AS geciken,
-        (SELECT COUNT(*) FROM odunc o WHERE o.uye_id = u.id) AS toplam_okuma
+        (SELECT COUNT(*) FROM odunc o WHERE o.uye_id = u.id) AS toplam_okuma,
+        (SELECT COALESCE(SUM(o.ceza), 0) FROM odunc o WHERE o.uye_id = u.id AND o.iade_tarihi IS NOT NULL AND o.ceza_odendi = 0) AS borc
         FROM uyeler u WHERE $kosul";
     $dis = $sadeceKitapli ? 'WHERE t.elinde > 0' : '';
 
     if (get_str('disa', 5) === 'csv') {
         $st = sorgu("SELECT * FROM ($ozet) t $dis ORDER BY t.ad_soyad", $param);
         gunluge('Dışa aktarma', 'Üye listesi indirildi');
-        csv_gonder('uyeler_' . date('Y-m-d'), ['Üye No', 'Ad Soyad', 'Sınıf/Görev', 'Telefon', 'Elindeki kitap', 'Teslimi geçmiş', 'Toplam okuma'],
+        csv_gonder('uyeler_' . date('Y-m-d'), ['Üye No', 'Ad Soyad', 'Sınıf/Görev', 'Telefon', 'Elindeki kitap', 'Teslimi geçmiş', 'Toplam okuma', 'Ödenmemiş ceza (TL)'],
             (function () use ($st) {
                 foreach ($st as $r) {
-                    yield [$r['uye_no'], $r['ad_soyad'], $r['sinif'], $r['telefon'], $r['elinde'], $r['geciken'], $r['toplam_okuma']];
+                    yield [$r['uye_no'], $r['ad_soyad'], $r['sinif'], $r['telefon'], $r['elinde'], $r['geciken'], $r['toplam_okuma'], number_format((float)$r['borc'], 2, ',', '')];
                 }
             })());
     }
@@ -145,7 +163,7 @@ $baslik = match ($mod) {
 };
 $aciklama = match ($mod) {
     'form' => 'Kitap alacak kişinin bilgileri. Yalnızca ad soyad zorunludur.',
-    'gecmis' => 'Elindeki kitaplar en üstte, sonra daha önce aldıkları.',
+    'gecmis' => 'Elindeki kitaplar en üstte, sonra daha önce aldıkları ve gecikme cezaları.',
     default => 'Kitap alan kişileri arayın, ekleyin ya da düzenleyin.',
 };
 if ($mod === 'liste') {
@@ -204,11 +222,14 @@ $genelSure = (int)ayar('odunc_suresi', '15');
             <a href="uyeler.php" class="dugme">Listeye dön</a>
         </div>
     </div>
+    <?php $borc = odenmemis_ceza((int)$uye['id']); if ($borc > 0): ?>
+        <p class="bildirim bildirim-hata"><?= ikon('uyari') ?><span>Ödenmemiş gecikme cezası: <strong><?= e(para_yaz($borc)) ?></strong>. Ödendiğinde ilgili satırdaki "Ödendi" düğmesine basın.</span></p>
+    <?php endif; ?>
     <?php if (!$hareketler): ?>
         <p class="bos">Bu kişi henüz kitap almadı.</p>
     <?php else: ?>
     <div class="tablo-kap"><table class="tablo">
-        <thead><tr><th>Kitap</th><th>Veriliş</th><th>Teslim günü</th><th>Geri geldi</th><th>Durum</th></tr></thead>
+        <thead><tr><th>Kitap</th><th>Veriliş</th><th>Teslim günü</th><th>Geri geldi</th><th>Durum</th><th>Gecikme cezası</th></tr></thead>
         <tbody>
         <?php foreach ($hareketler as $h): [$d, $r] = teslim_durumu($h); ?>
             <tr>
@@ -217,6 +238,15 @@ $genelSure = (int)ayar('odunc_suresi', '15');
                 <td><?= e(teslim_yazisi($h)) ?></td>
                 <td><?= e(tarih_yaz($h['iade_tarihi'])) ?></td>
                 <td><span class="etiket <?= e($r) ?>"><?= e($d) ?></span></td>
+                <td class="islemler">
+                    <?= ceza_hucresi($h) ?>
+                    <?php if ($h['iade_tarihi'] && (float)$h['ceza'] > 0 && !(int)$h['ceza_odendi']): ?>
+                    <form method="post" class="satir-ici" data-onay="<?= e(para_yaz((float)$h['ceza'])) ?> ceza ödendi olarak işaretlensin mi?">
+                        <?= csrf_alani() ?><input type="hidden" name="islem" value="ceza_ode"><input type="hidden" name="id" value="<?= (int)$h['id'] ?>">
+                        <button class="dugme kucuk" type="submit"><?= ikon('tamam') ?> Ödendi</button>
+                    </form>
+                    <?php endif; ?>
+                </td>
             </tr>
         <?php endforeach; ?>
         </tbody>
@@ -254,7 +284,8 @@ $genelSure = (int)ayar('odunc_suresi', '15');
                 <td>
                     <?php if ($u['geciken'] > 0): ?><span class="etiket kirmizi"><?= (int)$u['elinde'] ?> kitap · <?= (int)$u['geciken'] ?> gecikmiş</span>
                     <?php elseif ($u['elinde'] > 0): ?><span class="etiket mavi"><?= (int)$u['elinde'] ?> kitap</span>
-                    <?php else: ?><span class="soluk">-</span><?php endif; ?>
+                    <?php elseif ((float)$u['borc'] <= 0): ?><span class="soluk">-</span><?php endif; ?>
+                    <?php if ((float)$u['borc'] > 0): ?><small class="blok"><a class="etiket kirmizi" href="?gecmis=<?= (int)$u['id'] ?>" title="Ödenmemiş gecikme cezası"><?= e(para_yaz((float)$u['borc'])) ?> ceza</a></small><?php endif; ?>
                 </td>
                 <td><?= (int)$u['toplam_okuma'] ?></td>
                 <td class="sag islemler">

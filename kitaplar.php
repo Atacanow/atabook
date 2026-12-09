@@ -287,7 +287,7 @@ require __DIR__ . '/inc/ust.php';
         <p class="bos">Bu kitap henüz hiç ödünç verilmedi.</p>
     <?php else: ?>
     <div class="tablo-kap"><table class="tablo">
-        <thead><tr><th>Kim aldı</th><th>Veriliş</th><th>Teslim günü</th><th>Geri geldi</th><th>Durum</th><th>İşlemi yapan</th></tr></thead>
+        <thead><tr><th>Kim aldı</th><th>Veriliş</th><th>Teslim günü</th><th>Geri geldi</th><th>Durum</th><th>Ceza</th><th>İşlemi yapan</th></tr></thead>
         <tbody>
         <?php foreach ($hareketler as $h): [$d, $r] = teslim_durumu($h); ?>
             <tr>
@@ -296,6 +296,7 @@ require __DIR__ . '/inc/ust.php';
                 <td><?= e(teslim_yazisi($h)) ?></td>
                 <td><?= e(tarih_yaz($h['iade_tarihi'], true)) ?></td>
                 <td><span class="etiket <?= e($r) ?>"><?= e($d) ?></span></td>
+                <td><?= ceza_hucresi($h) ?></td>
                 <td class="kucuk"><?= e($h['veren'] ?? '-') ?><?= $h['alan'] ? ' / ' . e($h['alan']) : '' ?></td>
             </tr>
         <?php endforeach; ?>

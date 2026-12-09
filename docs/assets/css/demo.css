@@ -1,0 +1,33 @@
+/* Yalnızca GitHub Pages demosuna özgü ekler (asıl stil: stil.css) */
+.demo-serit {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    background: var(--mavi-zemin); color: var(--mavi); border: 1px solid #c7dafc;
+    border-radius: 10px; padding: 10px 14px; margin: 0 0 18px; font-size: .9rem;
+}
+.demo-serit span { flex: 1; min-width: 220px; }
+.demo-serit a { color: inherit; font-weight: 600; text-decoration: underline; }
+.demo-serit button {
+    background: #fff; color: var(--mavi); border: 1px solid #c7dafc; border-radius: 8px;
+    padding: 5px 10px; font: inherit; font-size: .85rem; cursor: pointer;
+}
+.demo-serit button:hover { background: #f5f9ff; }
+
+/* Giriş ekranı: asıl sürümde .giris-kutu doğrudan body'nin içinde, demoda #uygulama'nın içinde */
+.giris-sayfasi #uygulama { width: 100%; display: grid; place-items: center; }
+
+.rol-secimi { display: grid; gap: 12px; margin-top: 8px; }
+.rol-dugme {
+    display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; cursor: pointer;
+    background: #fff; border: 1px solid var(--cizgi); border-radius: 12px; padding: 14px 16px; font: inherit; color: var(--yazi);
+    transition: border-color .15s, box-shadow .15s;
+}
+.rol-dugme:hover { border-color: var(--ana); box-shadow: 0 0 0 3px var(--ana-cok-acik); }
+.rol-dugme .avatar {
+    width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none;
+    background: var(--ana-acik); color: var(--ana-koyu); font-weight: 700;
+}
+.rol-dugme strong { display: block; }
+.rol-dugme small { color: var(--soluk); }
+.rol-dugme .etiket { margin-left: auto; }
+.giris-not { margin-top: 18px; }
+.giris-not a { font-weight: 600; }

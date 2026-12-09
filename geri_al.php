@@ -22,12 +22,22 @@ if (post_mu()) {
     }
 
     if ($islem === 'geri_al') {
+        // Ceza geri alma anında hesaplanıp kaydedilir; sonradan günlük ücret değişse de bu tutar değişmez
+        $gecikme = gecikme_gunu($o);
+        $ceza = round($gecikme * gunluk_ceza(), 2);
         // iade_tarihi IS NULL koşulu, aynı kitabın iki kez geri alınmasını engeller
-        $st = sorgu('UPDATE odunc SET iade_tarihi = NOW(), alan_id = ? WHERE id = ? AND iade_tarihi IS NULL', [(int)$ben['id'], (int)$o['id']]);
+        $st = sorgu('UPDATE odunc SET iade_tarihi = NOW(), alan_id = ?, ceza = ? WHERE id = ? AND iade_tarihi IS NULL',
+            [(int)$ben['id'], number_format($ceza, 2, '.', ''), (int)$o['id']]);
         if ($st->rowCount() === 1) {
             [$durum] = teslim_durumu($o);
-            gunluge('Geri alma', "{$o['kitap']} (No {$o['kitap_no']}) ← {$o['ad_soyad']} · $durum");
-            bildir('basari', "\"{$o['kitap']}\" geri alındı ve rafa döndü.");
+            $cezaYazi = $ceza > 0 ? ' · ceza ' . para_yaz($ceza) : '';
+            gunluge('Geri alma', "{$o['kitap']} (No {$o['kitap_no']}) ← {$o['ad_soyad']} · $durum$cezaYazi");
+            if ($ceza > 0) {
+                bildir('uyari', "\"{$o['kitap']}\" geri alındı. $gecikme gün gecikti, gecikme cezası: " . para_yaz($ceza)
+                    . " ($gecikme gün × " . para_yaz(gunluk_ceza()) . '). Ödendiğinde üyenin sayfasından "Ödendi" olarak işaretleyin.');
+            } else {
+                bildir('basari', "\"{$o['kitap']}\" geri alındı ve rafa döndü.");
+            }
         }
     } elseif ($islem === 'uzat') {
         // Gecikmiş kitapta bugünden, değilse mevcut teslim gününden itibaren uzatılır
@@ -61,7 +71,8 @@ $liste = sorgu("SELECT o.*, k.ad AS kitap, k.kitap_no, k.yazar, u.ad_soyad, u.si
     $from ORDER BY o.son_teslim ASC LIMIT " . SAYFA_BOYUTU . " OFFSET $atla", $p)->fetchAll();
 
 $baslik = 'Kitap Geri Al';
-$aciklama = 'Getirilen kitabı bulun ve "Geri al"a basın. Teslim günü en yakın olanlar en üstte.';
+$aciklama = 'Getirilen kitabı bulun ve "Geri al"a basın. Teslim günü en yakın olanlar en üstte.'
+    . (gunluk_ceza() > 0 ? ' Geciken her gün için ' . para_yaz(gunluk_ceza()) . ' ceza hesaplanır.' : '');
 require __DIR__ . '/inc/ust.php';
 ?>
 <form method="get" class="suzgec kart">
@@ -82,7 +93,7 @@ require __DIR__ . '/inc/ust.php';
         <p class="bos"><?= $q !== '' ? 'Aramaya uyan ödünç kitap yok.' : ikon('tamam') . ' Şu anda okuyucuda kitap yok.' ?></p>
     <?php else: ?>
     <div class="tablo-kap"><table class="tablo">
-        <thead><tr><th>Kitap</th><th>Kimde</th><th>Verildi</th><th>Teslim günü</th><th>Durum</th><th class="sag">İşlemler</th></tr></thead>
+        <thead><tr><th>Kitap</th><th>Kimde</th><th>Verildi</th><th>Teslim günü</th><th>Durum</th><th>Ceza</th><th class="sag">İşlemler</th></tr></thead>
         <tbody>
         <?php foreach ($liste as $o): [$d, $r] = teslim_durumu($o); ?>
             <tr>
@@ -91,6 +102,7 @@ require __DIR__ . '/inc/ust.php';
                 <td><?= e(tarih_yaz($o['verilis_tarihi'])) ?></td>
                 <td><?= e(teslim_yazisi($o)) ?><?php if ($o['uzatma_sayisi']): ?><small class="soluk blok"><?= (int)$o['uzatma_sayisi'] ?> kez uzatıldı</small><?php endif; ?></td>
                 <td><span class="etiket <?= e($r) ?>"><?= e($d) ?></span></td>
+                <td><?= ceza_hucresi($o) ?></td>
                 <td class="sag islemler">
                     <form method="post" class="satir-ici">
                         <?= csrf_alani() ?><input type="hidden" name="islem" value="geri_al"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>">

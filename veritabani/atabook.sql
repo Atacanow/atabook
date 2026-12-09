@@ -80,6 +80,8 @@ CREATE TABLE odunc (
   saat_var        TINYINT(1)   NOT NULL DEFAULT 0,       -- 0: gün sonuna kadar geçerli
   uzatma_sayisi   TINYINT UNSIGNED NOT NULL DEFAULT 0,
   iade_tarihi     DATETIME     NULL,
+  ceza            DECIMAL(8,2) NOT NULL DEFAULT 0,       -- geri alınırken hesaplanan gecikme cezası (TL)
+  ceza_odendi     TINYINT(1)   NOT NULL DEFAULT 0,
   KEY idx_odunc_kitap (kitap_id, iade_tarihi),
   KEY idx_odunc_uye (uye_id, iade_tarihi),
   KEY idx_odunc_teslim (iade_tarihi, son_teslim),
@@ -99,7 +101,8 @@ INSERT INTO ayarlar (anahtar, deger) VALUES
   ('kutuphane_adi', 'Okul Kütüphanesi'),
   ('odunc_suresi',  '15'),
   ('kitap_siniri',  '3'),
-  ('uzatma_gunu',   '7');
+  ('uzatma_gunu',   '7'),
+  ('gecikme_cezasi', '1.00');   -- geciken her gün için TL; 0 = ceza yok
 
 -- İşlem günlüğü: kim, ne zaman, ne yaptı
 CREATE TABLE gunluk (

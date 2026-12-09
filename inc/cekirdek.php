@@ -54,6 +54,7 @@ function db(): PDO
             PDO::ATTR_EMULATE_PREPARES   => false,   // gerçek prepared statement
         ]);
         $pdo->exec("SET time_zone = '+03:00'");
+        sema_guncelle($pdo);
     } catch (PDOException $ex) {
         error_log('AtaBook veritabanı hatası: ' . $ex->getMessage());
         http_response_code(500);
@@ -63,6 +64,22 @@ function db(): PDO
             . 've <b>inc/yapilandirma.php</b> ayarlarını kontrol edin.</p>');
     }
     return $pdo;
+}
+
+/**
+ * Eski sürümle kurulmuş veritabanına gecikme cezası sütunlarını ekler.
+ * Yeni kurulumda atabook.sql bunları zaten içerir; o zaman hiçbir şey yapmaz.
+ */
+function sema_guncelle(PDO $pdo): void
+{
+    $var = $pdo->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'odunc' AND COLUMN_NAME = 'ceza'")->fetchColumn();
+    if ((int)$var === 0) {
+        $pdo->exec("ALTER TABLE odunc
+            ADD COLUMN ceza DECIMAL(8,2) NOT NULL DEFAULT 0 AFTER iade_tarihi,
+            ADD COLUMN ceza_odendi TINYINT(1) NOT NULL DEFAULT 0 AFTER ceza");
+    }
+    $pdo->exec("INSERT IGNORE INTO ayarlar (anahtar, deger) VALUES ('gecikme_cezasi', '1.00')");
 }
 
 /** Hazır sorgu çalıştırır; tüm kullanıcı verisi parametre olarak bağlanır. */
@@ -273,6 +290,21 @@ function sayi_al(string $ad, string $etiket, int $enAz, int $enCok, bool $zorunl
     return (int)$d;
 }
 
+/** POST'tan ondalıklı sayı okur ("1,50" ya da "1.50"); en fazla 2 basamak kesir. */
+function ondalik_al(string $ad, string $etiket, float $enAz, float $enCok, array &$hatalar): ?float
+{
+    $d = str_replace(',', '.', trim((string)($_POST[$ad] ?? '')));
+    if ($d === '') {
+        $hatalar[$ad] = "$etiket boş bırakılamaz.";
+        return null;
+    }
+    if (!preg_match('/^\d{1,6}(\.\d{1,2})?$/', $d) || (float)$d < $enAz || (float)$d > $enCok) {
+        $hatalar[$ad] = "$etiket $enAz ile $enCok arasında bir tutar olmalı (ör. 1,50).";
+        return null;
+    }
+    return round((float)$d, 2);
+}
+
 function tarih_gecerli(string $t): bool
 {
     $d = DateTime::createFromFormat('!Y-m-d', $t);
@@ -361,6 +393,66 @@ function teslim_durumu(array $o): array
 function teslim_yazisi(array $o): string
 {
     return tarih_yaz($o['son_teslim'], (bool)(int)$o['saat_var']);
+}
+
+// ---------- Gecikme cezası ----------
+/**
+ * Kaç gün gecikti: geri geldiyse geri geldiği güne, gelmediyse bugüne göre.
+ * Saatli teslimde saat geçtiyse aynı gün de 1 gün sayılır (teslim_durumu ile aynı kural).
+ */
+function gecikme_gunu(array $o): int
+{
+    $an = !empty($o['iade_tarihi']) ? strtotime($o['iade_tarihi']) : time();
+    $son = strtotime($o['son_teslim']);
+    $gun = (int)round((strtotime(date('Y-m-d', $an)) - strtotime(date('Y-m-d', $son))) / 86400);
+    if ((int)$o['saat_var']) {
+        return $an > $son ? max(1, $gun) : 0;
+    }
+    return max(0, $gun);
+}
+
+/** Günlük gecikme ücreti (Ayarlar). 0 ise ceza uygulanmaz. */
+function gunluk_ceza(): float
+{
+    return max(0.0, (float)ayar('gecikme_cezasi', '0'));
+}
+
+/**
+ * Ödüncün cezası. Geri gelmiş kitapta geri alınırken kaydedilen tutar (sonradan ücret değişse de
+ * değişmez); okuyucudaki kitapta bugüne kadar biriken tutar.
+ */
+function ceza_tutari(array $o): float
+{
+    if (!empty($o['iade_tarihi'])) {
+        return (float)($o['ceza'] ?? 0);
+    }
+    return round(gecikme_gunu($o) * gunluk_ceza(), 2);
+}
+
+function para_yaz(float $t): string
+{
+    return number_format($t, 2, ',', '.') . ' ₺';
+}
+
+/** Üyenin geri getirdiği ama henüz ödemediği cezaların toplamı. */
+function odenmemis_ceza(int $uyeId): float
+{
+    return (float)sorgu('SELECT COALESCE(SUM(ceza), 0) FROM odunc WHERE uye_id = ? AND iade_tarihi IS NOT NULL AND ceza > 0 AND ceza_odendi = 0', [$uyeId])->fetchColumn();
+}
+
+/** Tablolarda "Ceza" hücresi: tutar ve durumu. */
+function ceza_hucresi(array $o): string
+{
+    $t = ceza_tutari($o);
+    if ($t <= 0) {
+        return '<span class="soluk">-</span>';
+    }
+    if (empty($o['iade_tarihi'])) {
+        return '<span class="etiket turuncu">' . e(para_yaz($t)) . '</span><small class="soluk blok">biriken, ' . gecikme_gunu($o) . ' gün</small>';
+    }
+    return (int)$o['ceza_odendi']
+        ? '<span class="etiket yesil">' . e(para_yaz($t)) . ' ödendi</span>'
+        : '<span class="etiket kirmizi">' . e(para_yaz($t)) . ' ödenmedi</span>';
 }
 
 // ---------- Sayfalama ----------

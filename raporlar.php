@@ -8,6 +8,8 @@ $sekmeler = [
     'gecmis'     => 'Ödünç geçmişi',
     'okunan'     => 'En çok okunan kitaplar',
     'okuyan'     => 'En çok okuyanlar',
+    'cezalar'    => 'Gecikme cezaları',
+    'stok'       => 'Stok durumu',
 ];
 $sekme = array_key_exists(get_str('sekme', 20), $sekmeler) ? get_str('sekme', 20) : 'gecikenler';
 
@@ -41,6 +43,30 @@ switch ($sekme) {
             GROUP BY k.ad, k.yazar ORDER BY sayi DESC, k.ad LIMIT 50', $aralik)->fetchAll();
         $sutunlar = ['Sıra', 'Kitap', 'Yazar', 'Kaç kez okundu', 'Kaç kişi okudu'];
         break;
+    case 'cezalar':
+        // Geri gelmiş ve cezası kesilmiş kayıtlar + hâlâ okuyucuda olup cezası biriken kayıtlar
+        $satirlar = array_values(array_filter(
+            sorgu("$odunSecim WHERE (o.iade_tarihi IS NOT NULL AND o.ceza > 0) OR " . GECIKMIS_SQL . '
+                ORDER BY (o.iade_tarihi IS NOT NULL AND o.ceza_odendi = 1), o.son_teslim')->fetchAll(),
+            fn($r) => ceza_tutari($r) > 0
+        ));
+        $sutunlar = ['Kitap No', 'Kitap', 'Kimde', 'Sınıf', 'Telefon', 'Teslim günü', 'Geri geldi', 'Gecikme (gün)', 'Ceza (TL)', 'Durum'];
+        $cezaOzet = ['odenmedi' => 0.0, 'odendi' => 0.0, 'biriken' => 0.0];
+        foreach ($satirlar as $r) {
+            $t = ceza_tutari($r);
+            $cezaOzet[!$r['iade_tarihi'] ? 'biriken' : ((int)$r['ceza_odendi'] ? 'odendi' : 'odenmedi')] += $t;
+        }
+        break;
+    case 'stok':
+        // Aynı ad ve yazardaki nüshalar tek satırda: kaç nüsha var, kaçı rafta, kaçı okuyucuda
+        $satirlar = sorgu('SELECT k.ad, k.yazar, MAX(k.tur) AS tur, COUNT(*) AS nusha,
+                SUM(CASE WHEN o.id IS NULL THEN 1 ELSE 0 END) AS rafta,
+                GROUP_CONCAT(k.kitap_no ORDER BY CAST(k.kitap_no AS UNSIGNED), k.kitap_no SEPARATOR \', \') AS numaralar
+            FROM kitaplar k LEFT JOIN odunc o ON o.kitap_id = k.id AND o.iade_tarihi IS NULL
+            WHERE k.silindi = 0
+            GROUP BY k.ad, k.yazar ORDER BY k.ad, k.yazar')->fetchAll();
+        $sutunlar = ['Kitap', 'Yazar', 'Tür', 'Nüsha', 'Rafta', 'Okuyucuda', 'Kitap numaraları'];
+        break;
     default: // okuyan
         $satirlar = sorgu('SELECT u.ad_soyad, u.sinif, u.uye_no, COUNT(*) AS sayi
             FROM odunc o JOIN uyeler u ON u.id = o.uye_id
@@ -59,6 +85,13 @@ if (get_str('disa', 5) === 'csv') {
             if ($odunSekmesi) {
                 yield [$r['kitap_no'], $r['kitap'], $r['ad_soyad'], $r['sinif'], $r['telefon'],
                     date('d.m.Y', strtotime($r['verilis_tarihi'])), teslim_yazisi($r), teslim_durumu($r)[0]];
+            } elseif ($sekme === 'cezalar') {
+                yield [$r['kitap_no'], $r['kitap'], $r['ad_soyad'], $r['sinif'], $r['telefon'], teslim_yazisi($r),
+                    $r['iade_tarihi'] ? date('d.m.Y', strtotime($r['iade_tarihi'])) : '', gecikme_gunu($r),
+                    number_format(ceza_tutari($r), 2, ',', ''),
+                    !$r['iade_tarihi'] ? 'Biriken (kitap okuyucuda)' : ((int)$r['ceza_odendi'] ? 'Ödendi' : 'Ödenmedi')];
+            } elseif ($sekme === 'stok') {
+                yield [$r['ad'], $r['yazar'], $r['tur'], $r['nusha'], $r['rafta'], (int)$r['nusha'] - (int)$r['rafta'], $r['numaralar']];
             } elseif ($sekme === 'okunan') {
                 yield [$i + 1, $r['ad'], $r['yazar'], $r['sayi'], $r['kisi']];
             } else {
@@ -93,6 +126,45 @@ require __DIR__ . '/inc/ust.php';
     <div class="kart-baslik"><h2><?= e($sekmeler[$sekme]) ?> <small class="soluk"><?= count($satirlar) ?> kayıt</small></h2></div>
     <?php if (!$satirlar): ?>
         <p class="bos"><?= $sekme === 'gecikenler' ? ikon('tamam') . ' Teslim günü geçen kitap yok.' : 'Bu rapor için kayıt yok.' ?></p>
+    <?php elseif ($sekme === 'cezalar'): ?>
+        <div class="kartlar kucuk-kartlar">
+            <div class="kart sayi <?= $cezaOzet['odenmedi'] > 0 ? 'kirmizi' : '' ?>"><span>Ödenmemiş</span><strong><?= e(para_yaz($cezaOzet['odenmedi'])) ?></strong></div>
+            <div class="kart sayi turuncu"><span>Biriken (kitap henüz gelmedi)</span><strong><?= e(para_yaz($cezaOzet['biriken'])) ?></strong></div>
+            <div class="kart sayi yesil"><span>Ödenen</span><strong><?= e(para_yaz($cezaOzet['odendi'])) ?></strong></div>
+        </div>
+        <div class="tablo-kap"><table class="tablo">
+            <thead><tr><th>Kitap</th><th>Kimde</th><th>Teslim günü</th><th>Geri geldi</th><th>Gecikme</th><th>Ceza</th></tr></thead>
+            <tbody>
+            <?php foreach ($satirlar as $r): ?>
+                <tr>
+                    <td><strong><?= e($r['kitap']) ?></strong><small class="soluk blok">No <?= e($r['kitap_no']) ?></small></td>
+                    <td><a href="uyeler.php?gecmis=<?= (int)$r['uye_id'] ?>"><?= e($r['ad_soyad']) ?></a><small class="soluk blok"><?= e(trim($r['sinif'] . ' ' . $r['telefon'])) ?></small></td>
+                    <td><?= e(teslim_yazisi($r)) ?></td>
+                    <td><?= e(tarih_yaz($r['iade_tarihi'])) ?></td>
+                    <td><?= gecikme_gunu($r) ?> gün</td>
+                    <td><?= ceza_hucresi($r) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+        <p class="soluk kucuk">Ceza, kitap geri alınırken "gecikme günü × günlük ücret" olarak hesaplanır (şu an <?= e(para_yaz(gunluk_ceza())) ?>/gün, Ayarlar'dan değişir). Ödeme, üyenin sayfasından işaretlenir.</p>
+    <?php elseif ($sekme === 'stok'): ?>
+        <div class="tablo-kap"><table class="tablo">
+            <thead><tr><th>Kitap</th><th>Tür</th><th>Nüsha</th><th>Rafta</th><th>Okuyucuda</th><th>Kitap numaraları</th></tr></thead>
+            <tbody>
+            <?php foreach ($satirlar as $r): $okuyucuda = (int)$r['nusha'] - (int)$r['rafta']; ?>
+                <tr>
+                    <td><strong><?= e($r['ad']) ?></strong><small class="soluk blok"><?= e($r['yazar'] ?: '-') ?></small></td>
+                    <td><?= e($r['tur'] ?: '-') ?></td>
+                    <td class="kalin"><?= (int)$r['nusha'] ?></td>
+                    <td><span class="etiket <?= (int)$r['rafta'] > 0 ? 'yesil' : 'kirmizi' ?>"><?= (int)$r['rafta'] ?></span></td>
+                    <td><?= $okuyucuda > 0 ? '<span class="etiket mavi">' . $okuyucuda . '</span>' : '<span class="soluk">0</span>' ?></td>
+                    <td class="kucuk"><?= e($r['numaralar']) ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+        <p class="soluk kucuk">Rafta hiç nüshası kalmayan kitaplar kırmızı görünür. Nüsha eklemek için Kitaplar → Yeni kitap → "Kaç nüsha?".</p>
     <?php elseif ($odunSekmesi): ?>
         <div class="tablo-kap"><table class="tablo">
             <thead><tr><th>Kitap</th><th>Kimde</th><th>Telefon</th><th>Verildi</th><th>Teslim günü</th><th>Durum</th></tr></thead>

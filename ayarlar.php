@@ -8,6 +8,7 @@ $v = [
     'odunc_suresi'  => ayar('odunc_suresi', '15'),
     'kitap_siniri'  => ayar('kitap_siniri', '3'),
     'uzatma_gunu'   => ayar('uzatma_gunu', '7'),
+    'gecikme_cezasi'=> number_format((float)ayar('gecikme_cezasi', '0'), 2, ',', ''),
 ];
 
 if (post_mu()) {
@@ -16,9 +17,12 @@ if (post_mu()) {
         'odunc_suresi'  => sayi_al('odunc_suresi', 'Ödünç süresi', 1, 365, true, $hatalar),
         'kitap_siniri'  => sayi_al('kitap_siniri', 'Kişi başı kitap sınırı', 1, 50, true, $hatalar),
         'uzatma_gunu'   => sayi_al('uzatma_gunu', 'Uzatma süresi', 1, 90, true, $hatalar),
+        'gecikme_cezasi'=> ondalik_al('gecikme_cezasi', 'Günlük gecikme cezası', 0, 1000, $hatalar),
     ];
     if (!$hatalar) {
         $degisen = [];
+        $yeni['gecikme_cezasi'] = number_format((float)$yeni['gecikme_cezasi'], 2, '.', '');
+        $v['gecikme_cezasi'] = number_format((float)ayar('gecikme_cezasi', '0'), 2, '.', '');
         foreach ($yeni as $anahtar => $deger) {
             if ((string)$deger !== (string)$v[$anahtar]) {
                 $degisen[] = "$anahtar: {$v[$anahtar]} → $deger";
@@ -66,6 +70,11 @@ require __DIR__ . '/inc/ust.php';
             <input type="number" name="uzatma_gunu" min="1" max="90" required value="<?= eski($v, 'uzatma_gunu') ?>">
             <small class="soluk">Geri Al sayfasındaki "+gün" düğmesi bu kadar uzatır.</small>
             <?= hata_yaz($hatalar, 'uzatma_gunu') ?>
+        </label>
+        <label>Günlük gecikme cezası (TL)
+            <input type="text" name="gecikme_cezasi" inputmode="decimal" maxlength="10" required placeholder="ör. 1,50" value="<?= eski($v, 'gecikme_cezasi') ?>">
+            <small class="soluk">Teslim günü geçen her gün için. Kitap geri alınırken hesaplanır; 0 yazılırsa ceza uygulanmaz.</small>
+            <?= hata_yaz($hatalar, 'gecikme_cezasi') ?>
         </label>
     </div>
     <div class="form-alt"><button type="submit" class="dugme ana"><?= ikon('tamam') ?> Kaydet</button></div>

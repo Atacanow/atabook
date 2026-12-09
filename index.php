@@ -83,7 +83,7 @@ require __DIR__ . '/inc/ust.php';
                         <td><strong><?= e($g['kitap']) ?></strong><small class="soluk blok">No: <?= e($g['kitap_no']) ?></small></td>
                         <td><a href="uyeler.php?gecmis=<?= (int)$g['uye_id'] ?>"><?= e($g['ad_soyad']) ?></a><small class="soluk blok"><?= e(trim($g['sinif'] . ' ' . $g['telefon'])) ?></small></td>
                         <td><?= e(teslim_yazisi($g)) ?></td>
-                        <td><span class="etiket <?= e($renk) ?>"><?= e($d) ?></span></td>
+                        <td><span class="etiket <?= e($renk) ?>"><?= e($d) ?></span><?php if (($c = ceza_tutari($g)) > 0): ?><small class="soluk blok"><?= e(para_yaz($c)) ?> ceza birikti</small><?php endif; ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

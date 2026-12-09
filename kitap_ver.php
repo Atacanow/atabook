@@ -18,6 +18,9 @@ function uye_durumu(int $id): ?array
         (SELECT COUNT(*) FROM odunc o WHERE o.uye_id = u.id AND o.iade_tarihi IS NULL) AS elinde,
         (SELECT COUNT(*) FROM odunc o WHERE o.uye_id = u.id AND ' . GECIKMIS_SQL . ') AS geciken
         FROM uyeler u WHERE u.id = ? AND u.silindi = 0', [$id])->fetch();
+    if ($u) {
+        $u['borc'] = odenmemis_ceza($id);
+    }
     return $u ?: null;
 }
 
@@ -67,12 +70,16 @@ if (post_mu()) {
             if ($geciken > 0 && !$izin) {
                 throw new RuntimeException("{$uye['ad_soyad']} adlı kişinin teslim günü geçmiş $geciken kitabı var. Yine de vermek için kutuyu işaretleyin.");
             }
+            $borc = odenmemis_ceza($uyeId);
+            if ($borc > 0 && !$izin) {
+                throw new RuntimeException("{$uye['ad_soyad']} adlı kişinin ödenmemiş " . para_yaz($borc) . ' gecikme cezası var. Yine de vermek için kutuyu işaretleyin.');
+            }
             sorgu('INSERT INTO odunc (kitap_id, uye_id, veren_id, verilis_tarihi, son_teslim, saat_var) VALUES (?, ?, ?, NOW(), ?, ?)',
                 [$kitapId, $uyeId, (int)$ben['id'], $sonTeslim, $saatVar ? 1 : 0]);
             $pdo->commit();
 
             $teslim = tarih_yaz($sonTeslim, $saatVar);
-            gunluge('Ödünç', "Verildi: {$kitap['ad']} (No {$kitap['kitap_no']}) → {$uye['ad_soyad']} · teslim $teslim" . ($izin && ($elinde >= $sinir || $geciken) ? ' · uyarıya rağmen' : ''));
+            gunluge('Ödünç', "Verildi: {$kitap['ad']} (No {$kitap['kitap_no']}) → {$uye['ad_soyad']} · teslim $teslim" . ($izin && ($elinde >= $sinir || $geciken || $borc > 0) ? ' · uyarıya rağmen' : ''));
             bildir('basari', "\"{$kitap['ad']}\" {$uye['ad_soyad']} adlı kişiye verildi. Teslim günü: $teslim.");
             yonlendir('kitap_ver.php');
         } catch (RuntimeException $ex) {
@@ -169,6 +176,9 @@ require __DIR__ . '/inc/ust.php';
         <?php elseif ($uye['elinde'] >= $sinir): ?>
             <p class="bildirim bildirim-uyari"><?= ikon('uyari') ?><span>Kişi başı kitap sınırına (<?= $sinir ?>) ulaşılmış.</span></p>
         <?php endif; ?>
+        <?php if ($uye['borc'] > 0): ?>
+            <p class="bildirim bildirim-uyari"><?= ikon('uyari') ?><span>Bu kişinin ödenmemiş <?= e(para_yaz($uye['borc'])) ?> gecikme cezası var. <a href="uyeler.php?gecmis=<?= (int)$uye['id'] ?>">Ayrıntı</a></span></p>
+        <?php endif; ?>
     <?php else: ?>
         <form method="get" class="suzgec">
             <?php if ($kitap): ?><input type="hidden" name="kitap" value="<?= (int)$kitap['id'] ?>"><?php endif; ?>
@@ -213,7 +223,7 @@ require __DIR__ . '/inc/ust.php';
                 </label>
             </div>
         </div>
-        <?php if ($uye['geciken'] > 0 || $uye['elinde'] >= $sinir): ?>
+        <?php if ($uye['geciken'] > 0 || $uye['elinde'] >= $sinir || $uye['borc'] > 0): ?>
             <label class="onay uyari-kutu"><input type="checkbox" name="yine_de" value="1"> Uyarıyı gördüm, yine de ver</label>
         <?php endif; ?>
         <div class="form-alt">
