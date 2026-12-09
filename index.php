@@ -1,144 +1,114 @@
 <?php
-require 'db.php';
-$sayfa_baslik = 'Genel bakış';
-$bugun = date('Y-m-d');
+require __DIR__ . '/inc/cekirdek.php';
+$ben = giris_gerekli();
 
-$stok = $db->query("SELECT COALESCE(SUM(toplam_stok),0) AS toplam, COALESCE(SUM(mevcut_stok),0) AS mevcut FROM kitaplar")->fetch();
-$oduncteSayisi = (int)$db->query("SELECT COUNT(*) FROM odunc_islemleri WHERE durum = 'oduncte'")->fetchColumn();
-$uyeSayisi = (int)$db->query("SELECT COUNT(*) FROM uyeler")->fetchColumn();
+$say = sorgu("
+    SELECT
+      (SELECT COUNT(*) FROM kitaplar WHERE silindi = 0) AS kitap,
+      (SELECT COUNT(*) FROM odunc o WHERE o.iade_tarihi IS NULL) AS okuyucuda,
+      (SELECT COUNT(*) FROM odunc o WHERE " . GECIKMIS_SQL . ") AS geciken,
+      (SELECT COUNT(*) FROM uyeler WHERE silindi = 0) AS uye,
+      (SELECT COUNT(*) FROM odunc WHERE DATE(verilis_tarihi) = CURDATE()) AS bugun_verilen,
+      (SELECT COUNT(*) FROM odunc WHERE DATE(iade_tarihi) = CURDATE()) AS bugun_gelen
+")->fetch();
+$say['rafta'] = (int)$say['kitap'] - (int)$say['okuyucuda'];
 
-$st = $db->prepare("SELECT COUNT(*) FROM odunc_islemleri WHERE durum = 'oduncte' AND son_teslim_tarihi < ?");
-$st->execute([$bugun]);
-$gecikenSayisi = (int)$st->fetchColumn();
+$gecikenler = sorgu("
+    SELECT o.id, o.son_teslim, o.saat_var, o.iade_tarihi, k.ad AS kitap, k.kitap_no, u.ad_soyad, u.sinif, u.telefon, u.id AS uye_id
+    FROM odunc o
+    JOIN kitaplar k ON k.id = o.kitap_id
+    JOIN uyeler u ON u.id = o.uye_id
+    WHERE " . GECIKMIS_SQL . "
+    ORDER BY o.son_teslim ASC
+    LIMIT 8
+")->fetchAll();
 
-$st = $db->prepare("
-    SELECT o.id, o.son_teslim_tarihi, u.ad_soyad, u.telefon, k.kitap_adi
-    FROM odunc_islemleri o
-    JOIN uyeler u ON o.uye_id = u.id
-    JOIN kitaplar k ON o.kitap_id = k.id
-    WHERE o.durum = 'oduncte' AND o.son_teslim_tarihi < ?
-    ORDER BY o.son_teslim_tarihi ASC
-    LIMIT 6
-");
-$st->execute([$bugun]);
-$gecikenler = $st->fetchAll();
-
-$son_islemler = $db->query("
-    SELECT o.*, u.ad_soyad, k.kitap_adi
-    FROM odunc_islemleri o
-    JOIN uyeler u ON o.uye_id = u.id
-    JOIN kitaplar k ON o.kitap_id = k.id
-    ORDER BY o.id DESC
+$sonIslemler = sorgu("
+    SELECT o.verilis_tarihi, o.iade_tarihi, k.ad AS kitap, u.ad_soyad,
+           GREATEST(o.verilis_tarihi, COALESCE(o.iade_tarihi, o.verilis_tarihi)) AS zaman
+    FROM odunc o
+    JOIN kitaplar k ON k.id = o.kitap_id
+    JOIN uyeler u ON u.id = o.uye_id
+    ORDER BY zaman DESC
     LIMIT 6
 ")->fetchAll();
 
-require 'header.php';
+$saat = (int)date('G');
+$selam = $saat < 12 ? 'Günaydın' : ($saat < 18 ? 'İyi günler' : 'İyi akşamlar');
+$baslik = $selam . ', ' . explode(' ', $ben['ad_soyad'])[0];
+$aciklama = tarih_yaz(date('Y-m-d')) . ' · Ne yapmak istiyorsunuz?';
+require __DIR__ . '/inc/ust.php';
 ?>
-
-<div class="sayfa-baslik">
-    <div>
-        <h1>Genel bakış</h1>
-        <p><?= date('d.m.Y') ?> itibarıyla stok ve ödünç durumu.</p>
-    </div>
-    <a href="odunc.php" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i> Ödünç ver</a>
-</div>
-
-<section class="ozet mb-4" aria-label="Özet">
-    <div>
-        <div class="etiket">Toplam nüsha</div>
-        <div class="rakam numara"><?= (int)$stok['toplam'] ?></div>
-    </div>
-    <div>
-        <div class="etiket">Rafta</div>
-        <div class="rakam numara"><?= (int)$stok['mevcut'] ?></div>
-    </div>
-    <div>
-        <div class="etiket">Ödünçte</div>
-        <div class="rakam numara"><?= $oduncteSayisi ?></div>
-    </div>
-    <div>
-        <div class="etiket">Süresi geçen</div>
-        <div class="rakam numara <?= $gecikenSayisi > 0 ? 'kritik' : '' ?>"><?= $gecikenSayisi ?></div>
-    </div>
-    <div>
-        <div class="etiket">Kayıtlı üye</div>
-        <div class="rakam numara"><?= $uyeSayisi ?></div>
-    </div>
+<section class="hizli-islemler">
+    <a href="kitap_ver.php" class="hizli mavi"><?= ikon('ver') ?><strong>Kitap Ver</strong><small>Birine kitap ödünç ver</small></a>
+    <a href="geri_al.php" class="hizli yesil"><?= ikon('al') ?><strong>Kitap Geri Al</strong><small>Getirilen kitabı rafa koy</small></a>
+    <a href="kitaplar.php" class="hizli mor"><?= ikon('kitap') ?><strong>Kitaplar</strong><small>Ara, ekle, düzenle</small></a>
+    <a href="uyeler.php?yeni=1" class="hizli turuncu"><?= ikon('uye') ?><strong>Yeni Üye</strong><small>Kitap alacak kişiyi kaydet</small></a>
 </section>
 
-<div class="row g-4">
-    <div class="col-xl-6 order-xl-2">
-        <div class="panel h-100">
-            <div class="panel-baslik">
-                <h2>Süresi geçen iadeler</h2>
-                <a href="odunc.php?filtre=geciken" class="small">Tümünü gör</a>
-            </div>
-            <?php if (empty($gecikenler)): ?>
-                <div class="bos"><i class="bi bi-check2-circle"></i>Süresi geçen iade yok.</div>
-            <?php else: ?>
-                <div class="table-responsive">
-                    <table class="table">
-                        <thead>
-                            <tr><th>Üye</th><th>Kitap</th><th>Gecikme</th><th class="text-end">Ceza</th></tr>
-                        </thead>
-                        <tbody>
-                        <?php foreach ($gecikenler as $g): $gun = gecikme_gun($g['son_teslim_tarihi']); ?>
-                            <tr>
-                                <td class="fw-semibold">
-                                    <?= e($g['ad_soyad']) ?>
-                                    <?php if ($g['telefon']): ?><span class="alt-yazi"><?= e($g['telefon']) ?></span><?php endif; ?>
-                                </td>
-                                <td><?= e($g['kitap_adi']) ?></td>
-                                <td><span class="durum durum-late"><?= $gun ?> gün</span></td>
-                                <td class="text-end fw-semibold numara"><?= $gun * GUNLUK_CEZA ?> TL</td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php endif; ?>
-        </div>
-    </div>
+<section class="kartlar">
+    <div class="kart sayi"><span>Toplam kitap</span><strong><?= (int)$say['kitap'] ?></strong></div>
+    <div class="kart sayi yesil"><span>Rafta</span><strong><?= (int)$say['rafta'] ?></strong></div>
+    <div class="kart sayi mavi"><span>Okuyucuda</span><strong><?= (int)$say['okuyucuda'] ?></strong></div>
+    <a class="kart sayi <?= $say['geciken'] > 0 ? 'kirmizi' : '' ?>" href="raporlar.php?sekme=gecikenler"><span>Teslimi geçmiş</span><strong><?= (int)$say['geciken'] ?></strong></a>
+    <div class="kart sayi"><span>Üye</span><strong><?= (int)$say['uye'] ?></strong></div>
+</section>
 
-    <div class="col-xl-6 order-xl-1">
-        <div class="panel h-100">
-            <div class="panel-baslik">
-                <h2>Son hareketler</h2>
-                <a href="odunc.php" class="small">Tüm kayıtlar</a>
-            </div>
-            <?php if (empty($son_islemler)): ?>
-                <div class="bos"><i class="bi bi-journal-plus"></i>Henüz ödünç kaydı yok. İlk kaydı “Ödünç ver” ile oluşturun.</div>
-            <?php else: ?>
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr><th>Üye</th><th>Kitap</th><th>Son teslim</th><th>Durum</th></tr>
-                        </thead>
-                        <tbody>
-                        <?php foreach ($son_islemler as $s): ?>
-                            <tr>
-                                <td class="fw-semibold"><?= e($s['ad_soyad']) ?></td>
-                                <td><?= e($s['kitap_adi']) ?></td>
-                                <td class="numara"><?= tarih($s['son_teslim_tarihi']) ?></td>
-                                <td>
-                                    <?php if ($s['durum'] === 'oduncte'): ?>
-                                        <?php if (gecikme_gun($s['son_teslim_tarihi']) > 0): ?>
-                                            <span class="durum durum-late">Gecikti</span>
-                                        <?php else: ?>
-                                            <span class="durum durum-warn">Ödünçte</span>
-                                        <?php endif; ?>
-                                    <?php else: ?>
-                                        <span class="durum durum-ok">İade edildi</span>
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php endif; ?>
+<?php if ((int)$say['kitap'] === 0): ?>
+    <div class="kart bos-durum">
+        <?= ikon('kitap', 'ikon buyuk') ?>
+        <h2>Henüz kitap eklenmedi</h2>
+        <p>Başlamak için önce kitaplarınızı, sonra kitap alacak üyeleri ekleyin.</p>
+        <div class="dugmeler">
+            <a href="kitaplar.php?yeni=1" class="dugme ana"><?= ikon('ekle') ?> İlk kitabı ekle</a>
+            <a href="uyeler.php?yeni=1" class="dugme"><?= ikon('uye') ?> Üye ekle</a>
         </div>
     </div>
+<?php endif; ?>
+
+<div class="iki-sutun">
+    <section class="kart">
+        <div class="kart-baslik">
+            <h2><?= ikon('uyari') ?> Teslim günü geçenler</h2>
+            <?php if ($say['geciken'] > count($gecikenler)): ?><a href="raporlar.php?sekme=gecikenler">Tümü (<?= (int)$say['geciken'] ?>)</a><?php endif; ?>
+        </div>
+        <?php if (!$gecikenler): ?>
+            <p class="bos"><?= ikon('tamam') ?> Teslim günü geçen kitap yok.</p>
+        <?php else: ?>
+            <div class="tablo-kap"><table class="tablo">
+                <thead><tr><th>Kitap</th><th>Kimde</th><th>Teslim günü</th><th>Durum</th></tr></thead>
+                <tbody>
+                <?php foreach ($gecikenler as $g): [$d, $renk] = teslim_durumu($g); ?>
+                    <tr>
+                        <td><strong><?= e($g['kitap']) ?></strong><small class="soluk blok">No: <?= e($g['kitap_no']) ?></small></td>
+                        <td><a href="uyeler.php?gecmis=<?= (int)$g['uye_id'] ?>"><?= e($g['ad_soyad']) ?></a><small class="soluk blok"><?= e(trim($g['sinif'] . ' ' . $g['telefon'])) ?></small></td>
+                        <td><?= e(teslim_yazisi($g)) ?></td>
+                        <td><span class="etiket <?= e($renk) ?>"><?= e($d) ?></span></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table></div>
+        <?php endif; ?>
+    </section>
+
+    <section class="kart">
+        <div class="kart-baslik"><h2><?= ikon('saat') ?> Son hareketler</h2>
+            <span class="soluk kucuk">Bugün <?= (int)$say['bugun_verilen'] ?> verildi, <?= (int)$say['bugun_gelen'] ?> geri geldi</span></div>
+        <?php if (!$sonIslemler): ?>
+            <p class="bos">Henüz ödünç işlemi yapılmadı.</p>
+        <?php else: ?>
+            <ul class="akis">
+                <?php foreach ($sonIslemler as $s): $iade = $s['iade_tarihi'] !== null; ?>
+                    <li>
+                        <span class="nokta <?= $iade ? 'yesil' : 'mavi' ?>"></span>
+                        <div>
+                            <strong><?= e($s['kitap']) ?></strong>
+                            <small><?= e($s['ad_soyad']) ?> · <?= $iade ? 'geri getirdi' : 'aldı' ?> · <?= e(tarih_yaz($s['zaman'], true)) ?></small>
+                        </div>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    </section>
 </div>
-
-<?php require 'footer.php'; ?>
+<?php require __DIR__ . '/inc/alt.php'; ?>

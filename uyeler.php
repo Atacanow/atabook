@@ -1,277 +1,279 @@
 <?php
-require 'db.php';
+require __DIR__ . '/inc/cekirdek.php';
+$ben = giris_gerekli();
 
-// ---------- İşlemler (HTML çıktısından önce) ----------
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    if (isset($_POST['uye_ekle']) || isset($_POST['uye_guncelle'])) {
-        $id       = (int)($_POST['id'] ?? 0);
-        $ogr_no   = trim($_POST['ogr_no'] ?? '');
-        $ad_soyad = trim($_POST['ad_soyad'] ?? '');
-        $telefon  = trim(preg_replace('/[^0-9+ ]/', '', $_POST['telefon'] ?? ''));
-        $hata     = null;
+function uye_bul(int $id): ?array
+{
+    $u = sorgu('SELECT * FROM uyeler WHERE id = ? AND silindi = 0', [$id])->fetch();
+    return $u ?: null;
+}
 
-        if ($ogr_no === '' || $ad_soyad === '') {
-            $hata = 'Öğrenci / TC numarası ve ad soyad zorunludur.';
-        } elseif (mb_strlen($ogr_no) > 20) {
-            $hata = 'Öğrenci / TC numarası en fazla 20 karakter olabilir.';
-        } elseif (mb_strlen($ad_soyad) > 100) {
-            $hata = 'Ad soyad en fazla 100 karakter olabilir.';
-        } elseif (mb_strlen($telefon) > 20) {
-            $hata = 'Telefon numarası en fazla 20 karakter olabilir.';
+function siradaki_uye_no(): int
+{
+    return (int)sorgu('SELECT COALESCE(MAX(uye_no), 0) + 1 FROM uyeler')->fetchColumn();
+}
+
+// ================= İŞLEMLER (POST) =================
+$hatalar = [];
+$v = [];
+if (post_mu()) {
+    $islem = (string)($_POST['islem'] ?? '');
+
+    if ($islem === 'sil') {
+        admin_gerekli();
+        $id = (int)($_POST['id'] ?? 0);
+        $u = uye_bul($id);
+        if (!$u) {
+            bildir('hata', 'Üye bulunamadı.');
+            yonlendir('uyeler.php');
         }
-        if ($hata) {
-            flash('danger', $hata);
-            yonlendir(isset($_POST['uye_guncelle']) ? "uyeler.php?duzenle_id=$id" : 'uyeler.php');
+        $aktif = (int)sorgu('SELECT COUNT(*) FROM odunc WHERE uye_id = ? AND iade_tarihi IS NULL', [$id])->fetchColumn();
+        if ($aktif > 0) {
+            bildir('hata', "{$u['ad_soyad']} adlı üyede $aktif kitap var. Önce kitaplar geri alınmalı.");
+            yonlendir('uyeler.php');
         }
+        $gecmis = (int)sorgu('SELECT COUNT(*) FROM odunc WHERE uye_id = ?', [$id])->fetchColumn();
+        if ($gecmis > 0) {
+            sorgu('UPDATE uyeler SET silindi = 1 WHERE id = ?', [$id]);
+        } else {
+            sorgu('DELETE FROM uyeler WHERE id = ?', [$id]);
+        }
+        gunluge('Üye', "Silindi: {$u['ad_soyad']} (Üye no {$u['uye_no']})");
+        bildir('basari', $u['ad_soyad'] . ' silindi.');
+        yonlendir('uyeler.php');
+    }
 
-        $kaydet = function ($db) use ($id, $ogr_no, $ad_soyad, $telefon) {
+    if ($islem === 'kaydet') {
+        $id = (int)($_POST['id'] ?? 0);
+        $eski = $id ? uye_bul($id) : null;
+        if ($id && !$eski) {
+            bildir('hata', 'Üye bulunamadı.');
+            yonlendir('uyeler.php');
+        }
+        $v['ad_soyad'] = metin_al('ad_soyad', 'Ad soyad', 100, true, $hatalar, '/^[\p{L} .\'-]{2,}$/u', 'Ad soyad yalnızca harflerden oluşmalı.');
+        $telHam = metin_al('telefon', 'Telefon', 20, false, $hatalar, '/^[0-9 +()\-]+$/', 'Telefon yalnızca rakam içerebilir.');
+        $tel = preg_replace('/\D/', '', $telHam) ?? '';
+        if ($tel !== '' && !isset($hatalar['telefon']) && (strlen($tel) < 10 || strlen($tel) > 13)) {
+            $hatalar['telefon'] = 'Telefon 10-13 rakam olmalı (ör. 0532 123 45 67).';
+        }
+        $v['telefon'] = $telHam;
+        $v['sinif'] = metin_al('sinif', 'Sınıf / görev', 30, false, $hatalar);
+        $v['notlar'] = metin_al('notlar', 'Not', 500, false, $hatalar);
+        $v['uye_no'] = sayi_al('uye_no', 'Üye numarası', 1, 999999999, false, $hatalar);
+        $v['odunc_suresi'] = sayi_al('odunc_suresi', 'Ödünç süresi', 0, 365, false, $hatalar) ?? 0;
+
+        $no = $v['uye_no'] ?? ($eski['uye_no'] ?? siradaki_uye_no());
+        if (!$hatalar) {
+            $cakisan = sorgu('SELECT ad_soyad FROM uyeler WHERE uye_no = ? AND id <> ?', [$no, $id])->fetchColumn();
+            if ($cakisan !== false) {
+                $hatalar['uye_no'] = "Bu numara zaten $cakisan için kullanılıyor.";
+            }
+        }
+        if (!$hatalar) {
+            $arama = sadelestir($v['ad_soyad'] . ' ' . $v['sinif'] . ' ' . $no . ' ' . $tel);
             try {
-                if ($id > 0) {
-                    $db->prepare("UPDATE uyeler SET ogr_no = ?, ad_soyad = ?, telefon = ? WHERE id = ?")
-                       ->execute([$ogr_no, $ad_soyad, $telefon, $id]);
+                if ($id) {
+                    sorgu('UPDATE uyeler SET uye_no=?, ad_soyad=?, telefon=?, sinif=?, notlar=?, odunc_suresi=?, arama=? WHERE id=?',
+                        [$no, $v['ad_soyad'], $telHam, $v['sinif'], $v['notlar'], $v['odunc_suresi'], $arama, $id]);
+                    gunluge('Üye', "Düzenlendi: {$v['ad_soyad']} (Üye no $no)");
+                    bildir('basari', $v['ad_soyad'] . ' güncellendi.');
                 } else {
-                    $db->prepare("INSERT INTO uyeler (ogr_no, ad_soyad, telefon) VALUES (?, ?, ?)")
-                       ->execute([$ogr_no, $ad_soyad, $telefon]);
+                    sorgu('INSERT INTO uyeler (uye_no, ad_soyad, telefon, sinif, notlar, odunc_suresi, arama) VALUES (?,?,?,?,?,?,?)',
+                        [$no, $v['ad_soyad'], $telHam, $v['sinif'], $v['notlar'], $v['odunc_suresi'], $arama]);
+                    gunluge('Üye', "Eklendi: {$v['ad_soyad']} (Üye no $no)");
+                    bildir('basari', "{$v['ad_soyad']} kaydedildi (Üye no $no).");
                 }
-            } catch (PDOException $e) {
-                if (($e->errorInfo[1] ?? 0) == 1062) {
-                    throw new RuntimeException('Bu öğrenci / TC numarasıyla kayıtlı başka bir üye var.');
+                yonlendir(isset($_POST['tekrar']) ? 'uyeler.php?yeni=1' : 'uyeler.php');
+            } catch (PDOException $ex) {
+                if ($ex->getCode() !== '23000') {
+                    throw $ex;
                 }
-                throw $e;
+                $hatalar['uye_no'] = 'Bu üye numarası başka bir üyede kullanılıyor.';
             }
-        };
-        islem_yap($db, $kaydet, isset($_POST['uye_guncelle']) ? 'Üye bilgileri güncellendi.' : 'Üye kaydedildi.');
-        yonlendir('uyeler.php');
-    }
-
-    if (isset($_POST['sil'])) {
-        $sil_id = (int)$_POST['sil'];
-        islem_yap($db, function ($db) use ($sil_id) {
-            $st = $db->prepare("SELECT COUNT(*) FROM odunc_islemleri WHERE uye_id = ? AND durum = 'oduncte'");
-            $st->execute([$sil_id]);
-            if ((int)$st->fetchColumn() > 0) {
-                throw new RuntimeException('Bu üyenin iade etmediği kitaplar var. Önce iadeleri alın.');
-            }
-            $st = $db->prepare("SELECT COUNT(*) FROM odunc_islemleri WHERE uye_id = ?");
-            $st->execute([$sil_id]);
-            if ((int)$st->fetchColumn() > 0) {
-                throw new RuntimeException('Bu üyenin geçmiş ödünç kayıtları olduğu için silinemez. Önce ilgili kayıtları silmeniz gerekir.');
-            }
-            $db->prepare("DELETE FROM uyeler WHERE id = ?")->execute([$sil_id]);
-        }, 'Üye silindi.');
-        yonlendir('uyeler.php');
-    }
-}
-
-// ---------- Veri ----------
-$duzenle_uye = null;
-if (isset($_GET['duzenle_id'])) {
-    $st = $db->prepare("SELECT * FROM uyeler WHERE id = ?");
-    $st->execute([(int)$_GET['duzenle_id']]);
-    $duzenle_uye = $st->fetch() ?: null;
-}
-
-$q = trim($_GET['q'] ?? '');
-$where = '';
-$par = [];
-if ($q !== '') {
-    $where = 'WHERE u.ogr_no LIKE ? OR u.ad_soyad LIKE ? OR u.telefon LIKE ?';
-    $par = ["%$q%", "%$q%", "%$q%"];
-}
-$st = $db->prepare("SELECT COUNT(*) FROM uyeler u $where");
-$st->execute($par);
-$kayit_sayisi = (int)$st->fetchColumn();
-[$sayfa, $limit, $offset, $son_sayfa] = sayfa_hesapla($kayit_sayisi);
-
-$st = $db->prepare("
-    SELECT u.*,
-           (SELECT COUNT(*) FROM odunc_islemleri o WHERE o.uye_id = u.id AND o.durum = 'oduncte') AS aktif
-    FROM uyeler u
-    $where
-    ORDER BY u.id DESC
-    LIMIT $limit OFFSET $offset
-");
-$st->execute($par);
-$uyeler = $st->fetchAll();
-
-// Üye geçmişi
-$gecmis = [];
-$secili_uye = null;
-$ozet = ['toplam' => 0, 'aktif' => 0, 'ceza' => 0];
-if (isset($_GET['gecmis_id'])) {
-    $uye_id = (int)$_GET['gecmis_id'];
-    $st = $db->prepare("SELECT id, ad_soyad FROM uyeler WHERE id = ?");
-    $st->execute([$uye_id]);
-    $secili_uye = $st->fetch() ?: null;
-
-    if ($secili_uye) {
-        $st = $db->prepare("
-            SELECT o.*, k.kitap_adi
-            FROM odunc_islemleri o
-            JOIN kitaplar k ON o.kitap_id = k.id
-            WHERE o.uye_id = ?
-            ORDER BY o.id DESC
-        ");
-        $st->execute([$uye_id]);
-        $gecmis = $st->fetchAll();
-
-        foreach ($gecmis as &$g) {
-            // Ödünçteki kitapta ceza anlık hesaplanır
-            $g['ceza_gosterilen'] = $g['durum'] === 'oduncte'
-                ? gecikme_cezasi($g['son_teslim_tarihi'])
-                : (int)$g['gecikme_cezasi'];
-            $ozet['toplam']++;
-            if ($g['durum'] === 'oduncte') $ozet['aktif']++;
-            $ozet['ceza'] += $g['ceza_gosterilen'];
         }
-        unset($g);
+        $v['id'] = $id;
     }
 }
 
-$sayfa_baslik = 'Üyeler ve geçmiş';
-require 'header.php';
+// ================= GÖRÜNÜM =================
+$mod = 'liste';
+if ($hatalar) {
+    $mod = 'form';
+} elseif (isset($_GET['yeni'])) {
+    $mod = 'form';
+} elseif ($id = get_int('duzenle')) {
+    $v = uye_bul($id) ?? yonlendir('uyeler.php');
+    $mod = 'form';
+} elseif ($id = get_int('gecmis')) {
+    $uye = sorgu('SELECT * FROM uyeler WHERE id = ?', [$id])->fetch() ?: yonlendir('uyeler.php');
+    $hareketler = sorgu('SELECT o.*, k.ad AS kitap, k.kitap_no, k.yazar FROM odunc o JOIN kitaplar k ON k.id = o.kitap_id
+        WHERE o.uye_id = ? ORDER BY (o.iade_tarihi IS NULL) DESC, o.verilis_tarihi DESC', [$id])->fetchAll();
+    $mod = 'gecmis';
+}
+
+if ($mod === 'liste') {
+    $q = get_str('q');
+    $sadeceKitapli = get_str('durum', 10) === 'kitapli';
+    $param = [];
+    $kosul = 'u.silindi = 0 AND ' . arama_kosulu($q, 'u.arama', $param);
+    $ozet = "SELECT u.*,
+        (SELECT COUNT(*) FROM odunc o WHERE o.uye_id = u.id AND o.iade_tarihi IS NULL) AS elinde,
+        (SELECT COUNT(*) FROM odunc o WHERE o.uye_id = u.id AND " . GECIKMIS_SQL . ") AS geciken,
+        (SELECT COUNT(*) FROM odunc o WHERE o.uye_id = u.id) AS toplam_okuma
+        FROM uyeler u WHERE $kosul";
+    $dis = $sadeceKitapli ? 'WHERE t.elinde > 0' : '';
+
+    if (get_str('disa', 5) === 'csv') {
+        $st = sorgu("SELECT * FROM ($ozet) t $dis ORDER BY t.ad_soyad", $param);
+        gunluge('Dışa aktarma', 'Üye listesi indirildi');
+        csv_gonder('uyeler_' . date('Y-m-d'), ['Üye No', 'Ad Soyad', 'Sınıf/Görev', 'Telefon', 'Elindeki kitap', 'Teslimi geçmiş', 'Toplam okuma'],
+            (function () use ($st) {
+                foreach ($st as $r) {
+                    yield [$r['uye_no'], $r['ad_soyad'], $r['sinif'], $r['telefon'], $r['elinde'], $r['geciken'], $r['toplam_okuma']];
+                }
+            })());
+    }
+    $toplam = (int)sorgu("SELECT COUNT(*) FROM ($ozet) t $dis", $param)->fetchColumn();
+    [$sayfa, $sonSayfa, $atla] = sayfala($toplam);
+    $uyeler = sorgu("SELECT * FROM ($ozet) t $dis ORDER BY t.ad_soyad LIMIT " . SAYFA_BOYUTU . " OFFSET $atla", $param)->fetchAll();
+}
+
+$baslik = match ($mod) {
+    'form' => !empty($v['id']) ? 'Üyeyi düzenle' : 'Yeni üye',
+    'gecmis' => 'Üyenin okuma geçmişi',
+    default => 'Üyeler',
+};
+$aciklama = match ($mod) {
+    'form' => 'Kitap alacak kişinin bilgileri. Yalnızca ad soyad zorunludur.',
+    'gecmis' => 'Elindeki kitaplar en üstte, sonra daha önce aldıkları.',
+    default => 'Kitap alan kişileri arayın, ekleyin ya da düzenleyin.',
+};
+if ($mod === 'liste') {
+    $ustDugmeler = '<div class="dugmeler"><a class="dugme" href="?' . e(http_build_query(array_merge($_GET, ['disa' => 'csv']))) . '">' . ikon('indir') . ' Excel (CSV)</a>'
+        . '<a class="dugme ana" href="uyeler.php?yeni=1">' . ikon('ekle') . ' Yeni üye</a></div>';
+}
+require __DIR__ . '/inc/ust.php';
+$genelSure = (int)ayar('odunc_suresi', '15');
 ?>
 
-<div class="sayfa-baslik">
-    <div>
-        <h1>Üyeler ve okuma geçmişi</h1>
-        <p>Üyeleri yönetin, kimin hangi kitabı ne zaman aldığını görün.</p>
+<?php if ($mod === 'form'): ?>
+<form method="post" class="kart form" novalidate>
+    <?= csrf_alani() ?>
+    <input type="hidden" name="islem" value="kaydet">
+    <input type="hidden" name="id" value="<?= (int)($v['id'] ?? 0) ?>">
+    <div class="izgara-2">
+        <label class="tam">Ad soyad <b class="zorunlu">*</b>
+            <input type="text" name="ad_soyad" maxlength="100" required autofocus value="<?= eski($v, 'ad_soyad') ?>">
+            <?= hata_yaz($hatalar, 'ad_soyad') ?>
+        </label>
+        <label>Sınıf / görev
+            <input type="text" name="sinif" maxlength="30" placeholder="ör. 9-A, Öğretmen" value="<?= eski($v, 'sinif') ?>">
+            <?= hata_yaz($hatalar, 'sinif') ?>
+        </label>
+        <label>Telefon
+            <input type="tel" name="telefon" maxlength="20" placeholder="0532 123 45 67" value="<?= eski($v, 'telefon') ?>">
+            <?= hata_yaz($hatalar, 'telefon') ?>
+        </label>
+        <label>Üye numarası
+            <input type="number" name="uye_no" min="1" placeholder="Boş bırakılırsa: <?= siradaki_uye_no() ?>" value="<?= eski($v, 'uye_no') ?>">
+            <?= hata_yaz($hatalar, 'uye_no') ?>
+        </label>
+        <label>Ödünç süresi (gün)
+            <input type="number" name="odunc_suresi" min="0" max="365" value="<?= (int)($v['odunc_suresi'] ?? 0) ?>">
+            <small class="soluk">0 = genel ayar (<?= $genelSure ?> gün). Bu kişiye farklı süre vermek için değiştirin.</small>
+            <?= hata_yaz($hatalar, 'odunc_suresi') ?>
+        </label>
+        <label class="tam">Not
+            <textarea name="notlar" maxlength="500" rows="2"><?= eski($v, 'notlar') ?></textarea>
+            <?= hata_yaz($hatalar, 'notlar') ?>
+        </label>
     </div>
-</div>
+    <div class="form-alt">
+        <a href="uyeler.php" class="dugme">Vazgeç</a>
+        <?php if (empty($v['id'])): ?><button type="submit" name="tekrar" value="1" class="dugme">Kaydet ve yenisini ekle</button><?php endif; ?>
+        <button type="submit" class="dugme ana"><?= ikon('tamam') ?> Kaydet</button>
+    </div>
+</form>
 
-<div class="row g-4">
-    <div class="col-lg-4">
-        <div class="panel yapiskan <?= $duzenle_uye ? 'duzenleme' : '' ?>">
-            <div class="panel-baslik">
-                <h2><?= $duzenle_uye ? 'Üyeyi düzenle' : 'Yeni üye kaydı' ?></h2>
-                <?php if ($duzenle_uye): ?>
-                    <a href="uyeler.php" class="btn-close" aria-label="Düzenlemeyi kapat"></a>
-                <?php endif; ?>
-            </div>
-
-            <form method="POST">
-                <?= csrf_field() ?>
-                <?php if ($duzenle_uye): ?>
-                    <input type="hidden" name="id" value="<?= (int)$duzenle_uye['id'] ?>">
-                <?php endif; ?>
-
-                <div class="mb-3">
-                    <label class="form-label" for="ogr_no">Öğrenci / TC no</label>
-                    <input type="text" id="ogr_no" name="ogr_no" class="form-control" maxlength="20" placeholder="Örn: 257040006" value="<?= e($duzenle_uye['ogr_no'] ?? '') ?>" required>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="ad_soyad">Ad soyad</label>
-                    <input type="text" id="ad_soyad" name="ad_soyad" class="form-control" maxlength="100" placeholder="Ad Soyad" value="<?= e($duzenle_uye['ad_soyad'] ?? '') ?>" required>
-                </div>
-                <div class="mb-4">
-                    <label class="form-label" for="telefon">Telefon</label>
-                    <input type="tel" id="telefon" name="telefon" class="form-control" maxlength="20" placeholder="05XX XXX XX XX" value="<?= e($duzenle_uye['telefon'] ?? '') ?>">
-                </div>
-
-                <?php if ($duzenle_uye): ?>
-                    <button type="submit" name="uye_guncelle" class="btn btn-warning fw-semibold w-100">Bilgileri güncelle</button>
-                <?php else: ?>
-                    <button type="submit" name="uye_ekle" class="btn btn-primary w-100">Üyeyi kaydet</button>
-                <?php endif; ?>
-            </form>
+<?php elseif ($mod === 'gecmis'): ?>
+<section class="kart">
+    <div class="kart-baslik">
+        <h2><?= e($uye['ad_soyad']) ?> <small class="soluk">Üye no <?= (int)$uye['uye_no'] ?><?= $uye['sinif'] ? ' · ' . e($uye['sinif']) : '' ?><?= $uye['telefon'] ? ' · ' . e($uye['telefon']) : '' ?></small></h2>
+        <div class="dugmeler">
+            <?php if (!(int)$uye['silindi']): ?><a href="kitap_ver.php?uye=<?= (int)$uye['id'] ?>" class="dugme ana"><?= ikon('ver') ?> Kitap ver</a><?php endif; ?>
+            <a href="uyeler.php" class="dugme">Listeye dön</a>
         </div>
     </div>
+    <?php if (!$hareketler): ?>
+        <p class="bos">Bu kişi henüz kitap almadı.</p>
+    <?php else: ?>
+    <div class="tablo-kap"><table class="tablo">
+        <thead><tr><th>Kitap</th><th>Veriliş</th><th>Teslim günü</th><th>Geri geldi</th><th>Durum</th></tr></thead>
+        <tbody>
+        <?php foreach ($hareketler as $h): [$d, $r] = teslim_durumu($h); ?>
+            <tr>
+                <td><strong><?= e($h['kitap']) ?></strong><small class="soluk blok">No <?= e($h['kitap_no']) ?><?= $h['yazar'] ? ' · ' . e($h['yazar']) : '' ?></small></td>
+                <td><?= e(tarih_yaz($h['verilis_tarihi'])) ?></td>
+                <td><?= e(teslim_yazisi($h)) ?></td>
+                <td><?= e(tarih_yaz($h['iade_tarihi'])) ?></td>
+                <td><span class="etiket <?= e($r) ?>"><?= e($d) ?></span></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table></div>
+    <p class="soluk kucuk">Toplam <?= count($hareketler) ?> kitap okudu.</p>
+    <?php endif; ?>
+</section>
 
-    <div class="col-lg-8">
-        <div class="panel mb-4">
-            <div class="panel-baslik">
-                <h2>Kayıtlı üyeler <span class="text-muted fs-6 fw-normal numara">(<?= $kayit_sayisi ?>)</span></h2>
-                <form class="arama" method="GET" role="search">
-                    <input type="search" name="q" class="form-control" placeholder="İsim, numara veya telefon" value="<?= e($q) ?>" aria-label="Üye ara">
-                    <button class="btn btn-outline-primary" type="submit" aria-label="Ara"><i class="bi bi-search"></i></button>
-                </form>
-            </div>
-
-            <?php if (empty($uyeler)): ?>
-                <div class="bos">
-                    <i class="bi bi-person-x"></i>
-                    <?= $q !== '' ? 'Aramanızla eşleşen üye bulunamadı.' : 'Henüz üye yok. Soldaki formdan ilk üyeyi kaydedin.' ?>
-                </div>
-            <?php else: ?>
-                <div class="table-responsive">
-                    <table class="table table-hover">
-                        <thead>
-                            <tr>
-                                <th>Üye</th>
-                                <th>Telefon</th>
-                                <th>Elindeki kitap</th>
-                                <th class="text-end">İşlem</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                        <?php foreach ($uyeler as $u): ?>
-                            <tr>
-                                <td>
-                                    <span class="fw-semibold"><?= e($u['ad_soyad']) ?></span>
-                                    <span class="alt-yazi numara"><?= e($u['ogr_no']) ?></span>
-                                </td>
-                                <td class="numara"><?= e($u['telefon']) ?: '-' ?></td>
-                                <td class="numara"><?= (int)$u['aktif'] ?></td>
-                                <td class="text-end text-nowrap">
-                                    <a href="?gecmis_id=<?= (int)$u['id'] ?>" class="btn btn-outline-secondary btn-sm"><i class="bi bi-clock-history"></i> Geçmiş</a>
-                                    <a href="?duzenle_id=<?= (int)$u['id'] ?>" class="btn btn-outline-primary btn-sm" title="Düzenle" aria-label="Düzenle"><i class="bi bi-pencil"></i></a>
-                                    <form method="POST" class="inline-form" data-onay="Bu üye silinsin mi?">
-                                        <?= csrf_field() ?>
-                                        <input type="hidden" name="sil" value="<?= (int)$u['id'] ?>">
-                                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Sil" aria-label="Sil"><i class="bi bi-trash"></i></button>
-                                    </form>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-                <?= sayfalama($sayfa, $son_sayfa) ?>
-            <?php endif; ?>
-        </div>
-
-        <?php if ($secili_uye): ?>
-        <div class="panel" id="gecmis">
-            <div class="panel-baslik">
-                <h2><?= e($secili_uye['ad_soyad']) ?> · kitap geçmişi</h2>
-                <a href="uyeler.php" class="btn-close" aria-label="Geçmişi kapat"></a>
-            </div>
-            <p class="text-muted mb-3 numara">
-                <?= $ozet['toplam'] ?> kayıt, <?= $ozet['aktif'] ?> kitap elinde, toplam ceza <?= $ozet['ceza'] ?> TL
-            </p>
-            <div class="table-responsive">
-                <table class="table table-hover">
-                    <thead>
-                        <tr><th>Kitap</th><th>Alış</th><th>Son teslim</th><th>İade</th><th>Ceza</th><th>Durum</th></tr>
-                    </thead>
-                    <tbody>
-                    <?php foreach ($gecmis as $g): ?>
-                        <tr>
-                            <td class="fw-semibold"><?= e($g['kitap_adi']) ?></td>
-                            <td class="numara"><?= tarih($g['verilis_tarihi']) ?></td>
-                            <td class="numara"><?= tarih($g['son_teslim_tarihi']) ?></td>
-                            <td class="numara"><?= tarih($g['iade_tarihi']) ?></td>
-                            <td class="numara"><?= $g['ceza_gosterilen'] > 0 ? '<strong class="text-danger">' . $g['ceza_gosterilen'] . ' TL</strong>' : '<span class="text-muted">-</span>' ?></td>
-                            <td>
-                                <?php if ($g['durum'] === 'oduncte'): ?>
-                                    <?= gecikme_gun($g['son_teslim_tarihi']) > 0
-                                        ? '<span class="durum durum-late">Gecikti</span>'
-                                        : '<span class="durum durum-warn">Okuyor</span>' ?>
-                                <?php else: ?>
-                                    <span class="durum durum-ok">İade etti</span>
-                                <?php endif; ?>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                    <?php if (empty($gecmis)): ?>
-                        <tr><td colspan="6"><div class="bos">Bu üyenin henüz kitap hareketi yok.</div></td></tr>
+<?php else: ?>
+<form method="get" class="suzgec kart">
+    <label class="arama"><?= ikon('ara') ?>
+        <input type="search" name="q" value="<?= e($q) ?>" placeholder="Ad, sınıf, üye numarası ya da telefon" autofocus>
+    </label>
+    <select name="durum" aria-label="Süzgeç">
+        <option value="">Tüm üyeler</option>
+        <option value="kitapli" <?= $sadeceKitapli ? 'selected' : '' ?>>Elinde kitap olanlar</option>
+    </select>
+    <button class="dugme" type="submit">Ara</button>
+    <?php if ($q !== '' || $sadeceKitapli): ?><a class="dugme hafif" href="uyeler.php">Temizle</a><?php endif; ?>
+</form>
+<section class="kart">
+    <div class="kart-baslik"><h2><?= $toplam ?> üye</h2></div>
+    <?php if (!$uyeler): ?>
+        <p class="bos"><?= $q !== '' || $sadeceKitapli ? 'Aramaya uyan üye bulunamadı.' : 'Henüz üye yok. "Yeni üye" ile ekleyebilirsiniz.' ?></p>
+    <?php else: ?>
+    <div class="tablo-kap"><table class="tablo">
+        <thead><tr><th>No</th><th>Ad soyad</th><th>Sınıf / görev</th><th>Telefon</th><th>Elinde</th><th>Okuduğu</th><th class="sag">İşlemler</th></tr></thead>
+        <tbody>
+        <?php foreach ($uyeler as $u): ?>
+            <tr>
+                <td class="kalin"><?= (int)$u['uye_no'] ?></td>
+                <td><strong><?= e($u['ad_soyad']) ?></strong><?php if ((int)$u['odunc_suresi']): ?><small class="soluk blok">Ödünç süresi: <?= (int)$u['odunc_suresi'] ?> gün</small><?php endif; ?></td>
+                <td><?= e($u['sinif'] ?: '-') ?></td>
+                <td><?= e($u['telefon'] ?: '-') ?></td>
+                <td>
+                    <?php if ($u['geciken'] > 0): ?><span class="etiket kirmizi"><?= (int)$u['elinde'] ?> kitap · <?= (int)$u['geciken'] ?> gecikmiş</span>
+                    <?php elseif ($u['elinde'] > 0): ?><span class="etiket mavi"><?= (int)$u['elinde'] ?> kitap</span>
+                    <?php else: ?><span class="soluk">-</span><?php endif; ?>
+                </td>
+                <td><?= (int)$u['toplam_okuma'] ?></td>
+                <td class="sag islemler">
+                    <a class="dugme kucuk ana" href="kitap_ver.php?uye=<?= (int)$u['id'] ?>" title="Bu kişiye kitap ver"><?= ikon('ver') ?> Ver</a>
+                    <a class="dugme kucuk" href="?gecmis=<?= (int)$u['id'] ?>" title="Okuma geçmişi"><?= ikon('gecmis') ?></a>
+                    <a class="dugme kucuk" href="?duzenle=<?= (int)$u['id'] ?>" title="Düzenle"><?= ikon('duzenle') ?></a>
+                    <?php if (admin_mi()): ?>
+                    <form method="post" class="satir-ici" data-onay="<?= e($u['ad_soyad']) ?> silinsin mi?">
+                        <?= csrf_alani() ?><input type="hidden" name="islem" value="sil"><input type="hidden" name="id" value="<?= (int)$u['id'] ?>">
+                        <button class="dugme kucuk tehlike" type="submit" title="Sil"><?= ikon('sil') ?></button>
+                    </form>
                     <?php endif; ?>
-                    </tbody>
-                </table>
-            </div>
-        </div>
-        <?php endif; ?>
-    </div>
-</div>
-
-<?php require 'footer.php'; ?>
+                </td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table></div>
+    <?= sayfa_baglantilari($sayfa, $sonSayfa) ?>
+    <?php endif; ?>
+</section>
+<?php endif; ?>
+<?php require __DIR__ . '/inc/alt.php'; ?>

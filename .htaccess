@@ -1,0 +1,8 @@
+Options -Indexes
+DirectoryIndex index.php
+
+# Yapılandırma, ortak kod ve veritabanı dökümü tarayıcıdan açılamaz
+RedirectMatch 403 ^.*/(inc|veritabani)/
+<FilesMatch "\.(sql|md|log)$">
+    Require all denied
+</FilesMatch>
