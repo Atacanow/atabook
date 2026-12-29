@@ -8,13 +8,30 @@ if (kullanici()) {
     yonlendir('index.php');
 }
 
+/**
+ * Bu adresten (IP) bu hesaba son GIRIS_BEKLE saniyede yapılan hatalı denemeler.
+ * Günlükten sayılır; çerez silinerek sıfırlanamaz. Başarılı girişten öncekiler sayılmaz.
+ */
+function hatali_deneme(string $kullaniciAdi): array
+{
+    $d = sorgu("SELECT COUNT(*) AS sayi, COALESCE(MAX(UNIX_TIMESTAMP(zaman)), 0) AS zaman FROM gunluk
+        WHERE tur = 'Güvenlik' AND aciklama = ? AND ip = ? AND zaman > NOW() - INTERVAL " . GIRIS_BEKLE . " SECOND
+        AND zaman > COALESCE((SELECT son_giris FROM kullanicilar WHERE kullanici_adi = ?), '2000-01-01')",
+        ['Hatalı giriş denemesi: ' . mb_substr($kullaniciAdi, 0, 40), substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45), $kullaniciAdi])->fetch();
+    return ['sayi' => (int)$d['sayi'], 'zaman' => (int)$d['zaman']];
+}
+
 $kullaniciAdi = '';
 if (post_mu()) {
     $kullaniciAdi = mb_strtolower(trim((string)($_POST['kullanici_adi'] ?? '')));
     $sifre = (string)($_POST['sifre'] ?? '');
 
-    // Kaba kuvvet denemelerine karşı oturum başına bekletme
+    // Kaba kuvvet denemelerine karşı bekletme: hem oturum hem IP + hesap başına
     $deneme = $_SESSION['giris_deneme'] ?? ['sayi' => 0, 'zaman' => 0];
+    $kayitli = hatali_deneme($kullaniciAdi);
+    if ($kayitli['sayi'] >= GIRIS_DENEME) {
+        $deneme = $kayitli;
+    }
     if ($deneme['sayi'] >= GIRIS_DENEME && time() - $deneme['zaman'] < GIRIS_BEKLE) {
         $kalan = (int)ceil((GIRIS_BEKLE - (time() - $deneme['zaman'])) / 60);
         bildir('hata', "Çok fazla hatalı deneme yapıldı. $kalan dakika sonra tekrar deneyin.");

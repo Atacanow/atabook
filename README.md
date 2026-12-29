@@ -167,7 +167,7 @@ ya da yetkisini kaldıramaz.
 | Şifre sızıntısı | `password_hash()` (bcrypt) + `password_verify()`; en az 8 karakter, harf ve rakam zorunlu. | `giris.php`, `kullanicilar.php`, `profil.php` |
 | Oturum sabitleme / çalma | Girişte `session_regenerate_id(true)`, çerez `HttpOnly` + `SameSite=Lax`, `use_strict_mode`, 30 dk hareketsizlikte çıkış. | `inc/cekirdek.php` |
 | CSRF | Her POST formunda oturuma bağlı rastgele anahtar, `hash_equals` ile karşılaştırma. Çıkış da yalnızca POST ile yapılır. | `csrf_alani()` |
-| Kaba kuvvet | 5 hatalı denemeden sonra 5 dakika bekletme; kullanıcı yoksa da şifre doğrulaması yapılır (süreden kullanıcı adı anlaşılmaz). Hatalı denemeler günlüğe yazılır. | `giris.php` |
+| Kaba kuvvet | 5 hatalı denemeden sonra 5 dakika bekletme (oturum ve IP + hesap başına, çerez silinerek aşılamaz); kullanıcı yoksa da şifre doğrulaması yapılır (süreden kullanıcı adı anlaşılmaz). Hatalı denemeler günlüğe yazılır. | `giris.php` |
 | Hatalı / kötü niyetli girdi | Sunucu tarafında uzunluk, zorunluluk, biçim (ISBN, telefon, tarih, saat, kullanıcı adı) ve aralık denetimi; geçersiz UTF-8 ve dizi biçiminde gönderilen alanlar reddedilir. | `metin_al()`, `sayi_al()` |
 | Eşzamanlı işlem | Kitap verirken satırlar `SELECT … FOR UPDATE` ile kilitlenir; aynı kitap iki kişiye verilemez, aynı kitap iki kez geri alınamaz. | `kitap_ver.php`, `geri_al.php` |
 | CSV formül enjeksiyonu | `=`, `+`, `-`, `@` ile başlayan hücrelerin önüne `'` eklenir. | `csv_gonder()` |

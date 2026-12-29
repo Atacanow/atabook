@@ -29,7 +29,7 @@ if (post_mu()) {
     $islem = (string)($_POST['islem'] ?? '');
     $id = (int)($_POST['id'] ?? 0);
     $hedef = $id ? sorgu('SELECT * FROM kullanicilar WHERE id = ?', [$id])->fetch() : null;
-    if ($id && !$hedef) {
+    if (!$hedef && ($id || $islem === 'sil')) {
         bildir('hata', 'Kullanıcı bulunamadı.');
         yonlendir('kullanicilar.php');
     }

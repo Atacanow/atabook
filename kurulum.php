@@ -20,6 +20,8 @@ if (post_mu()) {
     $sifre2 = (string)($_POST['sifre2'] ?? '');
     if (mb_strlen($sifre) < 8 || !preg_match('/\p{L}/u', $sifre) || !preg_match('/\d/', $sifre)) {
         $hatalar['sifre'] = 'Şifre en az 8 karakter olmalı, harf ve rakam içermeli.';
+    } elseif (strlen($sifre) > 200) {
+        $hatalar['sifre'] = 'Şifre çok uzun.';
     } elseif ($sifre !== $sifre2) {
         $hatalar['sifre2'] = 'Şifreler aynı değil.';
     }

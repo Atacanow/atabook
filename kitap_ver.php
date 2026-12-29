@@ -84,6 +84,9 @@ if (post_mu()) {
             yonlendir('kitap_ver.php');
         } catch (RuntimeException $ex) {
             $pdo->rollBack();
+            if ($ex instanceof PDOException) {
+                throw $ex;   // veritabanı hatasının ayrıntısı ekrana yazılmaz
+            }
             $hatalar['genel'] = $ex->getMessage();
         }
     }

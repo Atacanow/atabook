@@ -11,7 +11,9 @@ function aktif_odunc(int $id): ?array
     return $o ?: null;
 }
 
-$geriDon = 'geri_al.php' . (get_str('q') !== '' ? '?q=' . rawurlencode(get_str('q')) : '');
+// İşlemden sonra aynı arama, süzgeç ve sayfaya dönülür
+$geriParam = array_filter(['q' => get_str('q'), 'durum' => get_str('durum', 10), 'sayfa' => get_int('sayfa')], fn($x) => $x !== '' && $x !== 0);
+$geriDon = 'geri_al.php' . ($geriParam ? '?' . http_build_query($geriParam) : '');
 
 if (post_mu()) {
     $islem = (string)($_POST['islem'] ?? '');

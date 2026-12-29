@@ -155,7 +155,8 @@ function post_mu(): bool
     return ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 }
 
-if (post_mu() && !hash_equals($_SESSION['csrf'] ?? '', (string)($_POST['csrf'] ?? ''))) {
+// Oturumda anahtar yoksa istek her zaman reddedilir (boş anahtar boş anahtara eşit sayılmasın)
+if (post_mu() && (empty($_SESSION['csrf']) || !hash_equals($_SESSION['csrf'], (string)($_POST['csrf'] ?? '')))) {
     http_response_code(419);
     bildir('hata', 'Sayfanın süresi dolmuş. Lütfen işlemi tekrar deneyin.');
     yonlendir(basename($_SERVER['SCRIPT_NAME'] ?? 'index.php'));
@@ -345,7 +346,7 @@ function sadelestir(string $s): string
 function arama_kosulu(string $q, string $sutun, array &$param): string
 {
     $kosul = [];
-    foreach (array_slice(array_filter(explode(' ', sadelestir($q))), 0, 6) as $kelime) {
+    foreach (array_slice(array_filter(explode(' ', sadelestir($q)), fn($k) => $k !== ''), 0, 6) as $kelime) {
         $kosul[] = "$sutun LIKE ?";
         $param[] = '%' . $kelime . '%';
     }

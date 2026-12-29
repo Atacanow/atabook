@@ -200,7 +200,8 @@
 
     // ===================== Adres (#sayfa?a=b) =====================
     function rota() {
-        const h = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+        // Çözme işini URLSearchParams yapar; burada da çözülürse aramadaki &, + ve % bozulur
+        const h = location.hash.replace(/^#\/?/, '');
         const i = h.indexOf('?');
         const sayfa = (i < 0 ? h : h.slice(0, i)) || 'index';
         const p = new URLSearchParams(i < 0 ? '' : h.slice(i + 1));
