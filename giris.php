@@ -86,6 +86,7 @@ require __DIR__ . '/inc/giris_ust.php';
     </label>
     <button type="submit" class="dugme ana genis"><?= ikon('kilit') ?> Giriş yap</button>
     <p class="soluk kucuk">Hesabınız yoksa kütüphane yöneticisinden isteyin.</p>
+    <p class="soluk kucuk">Bu proje Dicle Üniversitesi Ergani MYO 2026-2027 Güz Dönemi İnternet Programcılığı 2 dersi kapsamında gerçekleştirilmiştir.</p>
 </form>
 </div></div>
 </body>

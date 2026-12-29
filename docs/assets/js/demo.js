@@ -315,6 +315,7 @@
             + '<div class="rol-secimi">' + dugmeler + '</div>'
             + '<p class="soluk kucuk giris-not">Demo boş başlar: önce birkaç kitap ve üye ekleyin, sonra kitap verip geri alın. Kayıtlar yalnızca bu tarayıcıda saklanır. '
             + 'Asıl sistemde kullanıcı adı ve şifreyle giriş yapılır (<code>password_hash</code>, oturum, CSRF): <a href="' + DEPO_ADRESI + '" target="_blank" rel="noopener">kaynak kod ve kurulum</a>.</p>'
+            + '<p class="soluk kucuk">Bu proje Dicle Üniversitesi Ergani MYO 2026-2027 Güz Dönemi İnternet Programcılığı 2 dersi kapsamında gerçekleştirilmiştir.</p>'
             + '</div></div>';
     }
 

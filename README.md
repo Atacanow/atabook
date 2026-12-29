@@ -1,5 +1,7 @@
 # AtaBook · Kütüphane Sistemi
 
+> **Bu proje Dicle Üniversitesi Ergani MYO 2026-2027 Güz Dönemi İnternet Programcılığı 2 dersi kapsamında gerçekleştirilmiştir.**
+
 Okul ve kurum kütüphaneleri için **PHP + MySQL** ile yazılmış web tabanlı kütüphane yönetim sistemi.
 Kitap verme, geri alma, kimde hangi kitabın olduğu, teslim günü geçenler, üye ve kitap kayıtları,
 gecikme cezası, stok durumu, raporlar ve işlem günlüğü tek bir yerde toplanır.
